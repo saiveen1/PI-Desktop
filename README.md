@@ -303,6 +303,10 @@ pnpm dist:personal --check  # Preview the build plan without building
 pnpm dist:personal          # Build without changing the app version
 ```
 
+For background builds on workstations that require WMI, use the
+[checked-in launcher](docs/spec/06-delivery/07-personal-release-runbook.md#progress-and-validation)
+to run the same build with a separate log and exit status per run.
+
 Outputs go to `apps/desktop/release/personal/`. **Packaging does not install or
 launch the app.** Candidate releases, verification limits, and artifact details
 are covered by the [personal release runbook](docs/spec/06-delivery/07-personal-release-runbook.md).

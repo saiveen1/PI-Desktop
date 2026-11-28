@@ -169,11 +169,29 @@ not a reason to overwrite files or run `git reset`.
 
 ## Progress and validation
 
-On this workstation, launch long builds through the established WMI/CIM process
-path with scratch logging and the real exit status. The wrapper may invoke only
-this fixed entry; it must not replace stages or sources. Inspect new log stages,
-compiler/archiver activity and artifacts at bounded checkpoints. Do not sleep,
-blindly restart, increase timeouts or kill unrelated processes.
+On a workstation that requires WMI/CIM process creation, use the checked-in
+launcher from the checkout:
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File scripts/start-personal-build.ps1 -CheckOnly
+powershell.exe -NoProfile -NonInteractive -File scripts/start-personal-build.ps1
+```
+
+Run the launcher in the caller (or in a managed background job), not as a WMI
+child. WMI creates `cmd.exe`, which calls only `pnpm dist:personal` (with
+`--check` for preflight). This avoids the observed `Access is denied` when
+starting PowerShell as a WMI child. The launcher cannot select a release version.
+It prints the WMI PID and a fresh `output.log` path under `PI_SCRATCH_DIR` (or
+Windows temp), waits for that child, and returns pnpm's exit code from that run's
+`exit.txt`. If the child exits without a valid status, treat it as a failed
+launch/build, not a success inferred from an earlier fixed log. If observation
+is interrupted, check the reported PID and files before considering a retry.
+Inspect new log stages and compiler/archiver activity at bounded checkpoints. Do
+not sleep, blindly restart, increase timeouts or kill unrelated processes.
+
+With `PI_SCRATCH_DIR` set, run `powershell.exe -NoProfile -NonInteractive -File
+scripts/start-personal-build.test.ps1` to exercise real WMI creation with a
+scratch-only pnpm fixture, including a nonzero exit and missing status.
 
 If `makensis` reports `Can't open output file`, the runner adds an
 `NSIS output-open failure` summary to the error and `build.log`. It gives the

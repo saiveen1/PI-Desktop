@@ -1472,6 +1472,10 @@ Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap,
   mutating the installation. Simulate `makensis` rejecting its output open
   after writing stubs; verify the original failure and the diagnostic snapshot
   are visible without rerunning the builder or publishing the stubs.
+  On Windows, exercise the checked-in WMI launcher with a scratch-only pnpm
+  fixture: WMI starts `cmd.exe` in the checkout, calls the fixed entry, captures
+  both output streams per run, and propagates a nonzero exit. A missing status
+  must fail without reusing results from an earlier run.
   Exercise self-managed updater behavior through the real controller with
   Electron/electron-updater boundary stubs on all supported controller platforms.
 - **Expected:** One NSIS x64 installer target with publishing disabled;
@@ -1480,7 +1484,8 @@ Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap,
   Failures do not deliver stubs or replace the prior verified installer. Marked
   packages cannot re-enable upstream updates; ordinary packages are unchanged.
 - **Coverage:** `personal-release.test.mjs`, `personal-release-toolchain.test.mjs`,
-  `auto-update.test.mjs`, `updater-controller.test.mjs`, `agent-policy-sync.test.mjs`.
+  `auto-update.test.mjs`, `updater-controller.test.mjs`, `agent-policy-sync.test.mjs`,
+  `start-personal-build.test.ps1` (Windows WMI).
 - **Specs:** [Personal runbook](../07-personal-release-runbook.md),
   [Release runbook](../06-release-runbook.md#self-maintained-daily-release-and-isolated-development).
 - **Acceptance:** Offline runner/controller journey and artifact contracts only.

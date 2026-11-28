@@ -191,6 +191,9 @@ pnpm dist:personal --check  # 预览构建计划，不执行构建
 pnpm dist:personal          # 构建，不改变应用版本
 ```
 
+如果工作站要求通过 WMI 后台构建，请使用[仓库提供的启动器](docs/spec/06-delivery/07-personal-release-runbook.md#progress-and-validation)。
+它仍调用同一打包入口，并为每次运行单独记录日志和退出码。
+
 产物位于 `apps/desktop/release/personal/`。**打包不会安装或启动应用。**
 候选版本发布、验证范围和产物详情见[个人发布说明](docs/spec/06-delivery/07-personal-release-runbook.md)。
 
