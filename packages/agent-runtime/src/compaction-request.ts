@@ -55,7 +55,7 @@ export function compactionRequestOptions(input: {
   options?: ModelsSimpleStreamOptions;
 }): ModelsSimpleStreamOptions {
   const { provider, sessionId, model, context, options } = input;
-  return withSessionAffinityOptions(
+  const request = withSessionAffinityOptions(
     withProviderHeaders(
       withOpenCodeSessionHeaders(
         {
@@ -74,6 +74,12 @@ export function compactionRequestOptions(input: {
     ),
     { provider, api: model.api, baseUrl: model.baseUrl, sessionId },
   );
+  if (!SUMMARY_CONVERSATION_APIS.has(model.api)) return request;
+  // Usage metadata only: keep local summarization on the ordinary Responses route.
+  const key = "x-codex-turn-metadata";
+  if ([model.headers, request.headers].some(headers =>
+    Object.keys(headers ?? {}).some(name => name.toLowerCase() === key))) return request;
+  return { ...request, headers: { ...request.headers, [key]: '{"request_kind":"compaction"}' } };
 }
 
 /**

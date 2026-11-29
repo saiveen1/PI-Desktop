@@ -2219,6 +2219,12 @@ hands to compaction. That request carries the session's conversation id rather
 than the per-call id the harness would otherwise mint, so a summary reaches the
 same gateway backend as the conversation it summarizes.
 
+For `openai-responses` and `openai-codex-responses`, the summary also defaults
+`X-Codex-Turn-Metadata` to `{"request_kind":"compaction"}`. This identifies
+local summarization to usage logs without selecting a native compact endpoint
+or inserting a `compaction_trigger`. Explicit model, provider or caller turn
+metadata stays authoritative. Ordinary turns do not inherit the marker.
+
 The same seam restores the conversation key itself. pi-agent-core asks for
 `cacheRetention: "none"` on a summary, and the Responses-shaped adapters read
 that as "no `prompt_cache_key`", so the summary alone drops the identity every

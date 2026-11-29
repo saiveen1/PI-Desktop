@@ -10,7 +10,7 @@ import {
   compactionRequestOptions,
   withCompactionRequestHeaders,
 } from "./compaction-request.js";
-import type { RuntimeProviderConfig } from "./provider-binding.js";
+import { createProviderModels, type RuntimeProviderConfig } from "./provider-binding.js";
 
 const provider: RuntimeProviderConfig = {
   id: "row-uuid",
@@ -112,6 +112,41 @@ describe("compactionRequestOptions", () => {
 
     expect(received?.headers).toMatchObject({ "x-session-affinity": "session-42" });
     expect(sentPayload).toMatchObject({ prompt_cache_key: "session-42" });
+  });
+
+  it("marks only summary calls on the ordinary Responses HTTP route", async () => {
+    const gateway = { ...provider, apiStyle: "responses", vendorKey: "custom", baseUrl: "https://gateway.invalid/v1" };
+    const wireModel: Model<Api> = { ...model, api: "openai-responses", baseUrl: gateway.baseUrl, provider: "custom" };
+    const models = createProviderModels(gateway, wireModel);
+    const summary = withCompactionRequestHeaders(models, gateway, "session-42");
+    const requests: Request[] = [];
+    const options = { sessionId: "session-42", fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(new Request(input, init));
+      return new Response('data: {"type":"response.completed","response":{"id":"fixture","status":"completed","output":[]}}\n\n', {
+        headers: { "content-type": "text/event-stream" },
+      });
+    } };
+    for (const collection of [models, summary, models]) {
+      const result = await collection.completeSimple(wireModel, context, options);
+      expect(result.stopReason).not.toBe("error");
+    }
+    expect(requests.map(request => new URL(request.url).pathname)).toEqual(Array(3).fill("/v1/responses"));
+    expect(requests.map(request => request.headers.get("x-codex-turn-metadata"))).toEqual([
+      null, '{"request_kind":"compaction"}', null,
+    ]);
+    expect(await requests[1]!.json()).toMatchObject({ input: [], prompt_cache_key: "session-42" });
+  });
+
+  it("marks Codex Responses summaries but respects explicit turn metadata", () => {
+    const wireModel: Model<Api> = { ...model, api: "openai-codex-responses" };
+    const input = { provider, model: wireModel, sessionId: "session-1", context };
+    expect(compactionRequestOptions(input).headers?.["x-codex-turn-metadata"]).toBe('{"request_kind":"compaction"}');
+    const headers = { "X-Codex-Turn-Metadata": '{"custom":true}' };
+    for (const configured of [{ provider: { ...provider, headers } }, { options: { headers } }, { model: { ...wireModel, headers } }]) {
+      const options = compactionRequestOptions({ ...input, ...configured });
+      expect(options.headers).not.toHaveProperty("x-codex-turn-metadata");
+      expect(options.headers?.["X-Codex-Turn-Metadata"] ?? configured.model?.headers["X-Codex-Turn-Metadata"]).toBe('{"custom":true}');
+    }
   });
 
   it("clears a caller-supplied fetch for a Google model, with or without row headers", () => {

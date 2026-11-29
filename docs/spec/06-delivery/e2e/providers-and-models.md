@@ -1155,6 +1155,9 @@ with only Host API controlled. Running-turn configuration remains queued.
       1,050,000, whose discovery record reports 500,000, and whose output cap
       is 128,000. Report 400,000 occupied tokens and submit a follow-up.
 - **Expected**:
+  - Capture an ordinary Responses turn, its summary, and the next ordinary turn.
+    All use the ordinary route. With no explicit turn metadata, only the summary
+    carries `X-Codex-Turn-Metadata: {"request_kind":"compaction"}`.
   - The summary request of every checkpoint carries the session's own
     conversation identity: on the Responses-shaped providers
     (`openai-responses`, `openai-codex-responses`) the outgoing payload keeps
