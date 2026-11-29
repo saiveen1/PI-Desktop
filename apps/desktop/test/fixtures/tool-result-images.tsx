@@ -48,6 +48,14 @@ const galleryImages = ["red", "blue", "green", "orange", "purple", "cyan"].map((
   ...image(color), path: `capture-${index}.png`,
 }));
 const gallery = message("gallery", { images: galleryImages }, "mcp_screenshot");
+const browserTool = "plugin_pi_browser_Browser";
+const green = image("green");
+const greenUrl = `data:image/png;base64,${green.data}`;
+const screenshots = [
+  message("shot-a", { content: [red] }, browserTool),
+  message("shot-b", { content: [blue] }, browserTool),
+  message("shot-c", { content: [green] }, browserTool),
+];
 const reads: Array<{ ref: string; sessionId?: string }> = [];
 const savedOriginals: Array<{ path: string; sessionId?: string }> = [];
 const revealedOriginals: Array<{ path: string; sessionId?: string }> = [];
@@ -358,6 +366,40 @@ Object.assign(window, { toolImagesProbe: async (stage: string) => {
     flushSync(() => thumb().click());
     render([{ ...gallery, toolResult: { images: [blue] } }], "session-b", "subagent");
     check(!dialog(), "Viewer leaked across owning sessions");
+  } else if (stage === "browser-gallery") {
+    // Start with one screenshot, then append the other calls during the live turn.
+    render(screenshots.slice(0, 1), "browser-live", true, true);
+    trigger = thumb();
+    flushSync(() => trigger.click()); await waitForSelectedImage(redUrl);
+    const openViewer = dialog();
+    render([screenshots[0], message("navigate", { content: [] }, browserTool), ...screenshots.slice(1)], "browser-live", true, true);
+    check(document.querySelectorAll(".tool-result-images-heading").length === 1, "Expected one Browser gallery for three calls");
+    check(document.querySelector(".tool-result-images-count")?.textContent === i18n.t("toolImages.returned", { count: 3 }), "Wrong Browser gallery count");
+    check(dialog() === openViewer && selectedImage()?.src === redUrl, "Appending Browser captures replaced the viewer or selected image");
+    const callIds = Array.from(document.querySelectorAll<HTMLElement>(".tool-result-image-item"), item => item.dataset.toolCallId);
+    check(callIds.join(",") === screenshots.map(item => item.toolCallId).join(","), "Browser thumbnails lost original call order or attribution");
+  } else if (stage === "browser-next" || stage === "browser-last") {
+    await waitForSelectedImage(stage === "browser-next" ? blueUrl : greenUrl);
+  } else if (stage === "browser-boundaries") {
+    const omitted = { ...screenshots[1], toolResult: { content: [{ mimeType: "image/png", type: "image", displayImageOmitted: true }] } };
+    const requests: string[] = [];
+    api.getSession = async (id, options) => {
+      requests.push(id);
+      check(options?.messageAround === omitted.id && options.messageLimit === 1 && options.contentLimit === 256 * 1024, "Grouped history recovery must keep the single-message bounds");
+      return { session: { id, messages: [screenshots[1]] } as NonNullable<Awaited<ReturnType<typeof api.getSession>>["session"]> };
+    };
+    render([screenshots[0], omitted, screenshots[2], original], "browser-history", true);
+    check(!dialog(), "Browser viewer survived a session switch");
+    await waitFor(() => document.querySelectorAll(".tool-result-image-thumb").length === 5, "Missing restored screenshot or separate MCP thumbnails");
+    check(requests.join(",") === "browser-history", "Browser image recovery used the wrong session or repeated a read");
+    const browserGallery = document.querySelector('[data-tool-image-message-id="shot-a"]')!;
+    const sources = [...browserGallery.querySelectorAll<HTMLImageElement>(".tool-result-image-thumb img")].map(img => img.src);
+    check(sources.join(",") === [redUrl, blueUrl, greenUrl].join(","), "Restored Browser gallery has missing or misordered images");
+    check(document.querySelectorAll(".tool-result-images-heading").length === 2, "Browser grouping consumed a different tool's gallery");
+    render(screenshots, "browser-child", "subagent");
+    check(document.querySelectorAll(".tool-result-images-heading").length === 1, "Subagent Browser gallery is not grouped");
+    render(screenshots, "browser-standalone", "row");
+    check(document.querySelectorAll(".tool-result-images-heading").length === 3, "Standalone Browser rows were grouped without a turn");
   } else if (stage === "generated-large") {
     const generated = message("large", { kind: "generated-images", results: [
       { status: "succeeded", path: "large.png", mimeType: "image/png" },

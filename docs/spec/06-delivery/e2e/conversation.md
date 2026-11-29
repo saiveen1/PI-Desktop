@@ -5665,6 +5665,10 @@ Build two actual runtimes with identical configuration and different scratch dir
   in all display modes, standalone and subagent rows.
   Return a six-image MCP output; collapse/reopen its gallery, navigate and append
   an image while viewing. Check wrapping at 280 pixels in light/dark themes.
+  Return three screenshots from separate Browser calls in one turn, including
+  an interleaved call without images. Append while the viewer is open, then
+  navigate across calls. Reopen history with a screenshot omitted by the window
+  budget, and repeat in a subagent turn and as standalone tool rows.
   Open a portrait image and click the image and zoom controls. Drag from the
   image onto blank space, then click blank space on each side after reopening.
   Repeat with missing refs and a generated-image batch containing successes and failures.
@@ -5676,8 +5680,11 @@ Build two actual runtimes with identical configuration and different scratch dir
   or process hides it and closes the viewer. Main, standalone and subagent
   views agree in live and restored history across all display modes.
   MCP/plugin output galleries retain accessible filenames, horizontal wrapping,
-  collapse, keyboard navigation and call attribution. Appending preserves
-  selection, zoom and pending decode/navigation; session switches close viewers.
+  collapse, keyboard navigation and call attribution. Browser screenshots share
+  one gallery per turn (not per call), including recovered screenshots in call
+  order. Standalone rows and other tools are not merged into that gallery.
+  Appending preserves selection, zoom and pending decode/navigation; session
+  switches close viewers.
   Persisted inline bytes are viewable without the source file. The conversation
   stays visible under the scrim; image clicks, controls and cross-boundary drags
   do not dismiss the preview. Clicking either blank side dismisses without

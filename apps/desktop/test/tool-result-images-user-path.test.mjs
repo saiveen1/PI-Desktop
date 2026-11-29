@@ -13,6 +13,7 @@ const { build } = createRequire(join(root, "packages/agent-runtime/package.json"
 const inspectionStages = ["open", "next", "previous", "close", "keyboard-open", "close-again",
   "lightbox-open", "lightbox-drag", "lightbox-image", "lightbox-zoom", "lightbox-left", "lightbox-reopen", "lightbox-right",
   "restore", "retained-image", "states", "read-disclosure", "turn", "group", "group-next", "group-close", "group-boundaries"];
+const browserStages = ["browser-gallery", "browser-next", "browser-last", "browser-boundaries"];
 const generationStages = ["generated-large", "generated", "generated-dismiss", "generated-aggregate", "snapshot-light", "snapshot-dark", "finish"];
 
 async function runFixture(temp) {
@@ -57,6 +58,8 @@ test("Read details and output galleries preserve keyboard viewing, history and s
   () => checkImages(inspectionStages));
 test("Generated image cards preview small and large results and save the original", requiresDisplay,
   () => checkImages(generationStages, true));
+test("Browser screenshots share a turn gallery with source-scoped history recovery", requiresDisplay,
+  () => checkImages(browserStages));
 
 async function checkImages(stages, nativePreview = false) {
   const temp = await mkdtemp(join(process.env.PI_SCRATCH_DIR || tmpdir(), "pi-tool-images-ui-"));
@@ -127,7 +130,7 @@ app.whenReady().then(async () => {
       log("TOOL_IMAGES_STAGE " + stage);
       if (stage === "generated") win.setContentSize(360, 640);
       if (stage === "snapshot-light") win.setContentSize(1000, 800);
-      const keyCode = { next: "Right", previous: "Left", close: "Escape", "keyboard-open": "Enter", "close-again": "Escape", "group-next": "Right", "group-close": "Escape" }[stage];
+      const keyCode = { next: "Right", previous: "Left", close: "Escape", "keyboard-open": "Enter", "close-again": "Escape", "group-next": "Right", "group-close": "Escape", "browser-next": "Right", "browser-last": "Right" }[stage];
       if (keyCode) {
         win.webContents.sendInputEvent({ type: "keyDown", keyCode });
         if (keyCode === "Enter") win.webContents.sendInputEvent({ type: "char", keyCode: "\\r" });

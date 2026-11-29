@@ -12,6 +12,15 @@ label reduced-resolution previews. For eligible local generated files, offer an
 explicit original-resolution view in the same dialog, a return to preview, and a
 visible read error. Save As is separate and saves the original.
 
+### Browser screenshot gallery
+
+Images returned by the bundled Browser tool within one assistant turn share a
+single output gallery, in call order. The heading counts viewable images and
+the viewer navigates across calls. Live appends preserve the selected image;
+bounded history recovery and attribution remain per source call. Calls without
+images do not create entries. Other tools and standalone rows retain their own
+presentation; galleries do not span turns or sessions.
+
 
 ### Composer persona selector
 

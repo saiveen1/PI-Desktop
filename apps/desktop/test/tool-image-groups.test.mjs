@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
-const { isInspectionRead, turnToolImageMessages } = await import("../src/lib/tool-image-groups.ts");
+const { isInspectionRead, turnToolImageMessages, turnToolImageOutputs } = await import("../src/lib/tool-image-groups.ts");
 const { buildTranscriptEntries } = await import("../src/lib/assistant-turns.ts");
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 const read = (id, extra = {}) => ({ id, role: "tool", content: "", toolName: "Read", toolCallId: `call-${id}`,
@@ -47,4 +47,18 @@ test("real transcript projection preserves output order and user turn boundaries
     [["output-a", "output-b"], ["output-c"]]);
   assert.equal(turns[0].parts.flatMap(part => part.kind === "activity" ? part.items : [])
     .filter(item => item.kind === "tool" && item.message.toolName === "Read").length, 3);
+});
+
+test("Browser screenshot galleries group across activity parts but not turns", () => {
+  const user = (id) => ({ id, role: "user", content: "Capture", createdAt: "2026-11-12T10:00:00Z" });
+  const shot = (id) => read(id, { toolName: "plugin_pi_browser_Browser" });
+  const first = shot("first"), second = shot("second"), third = shot("third");
+  const other = read("mcp", { toolName: "mcp_screenshot" });
+  const turns = buildTranscriptEntries([user("u1"), first, other,
+    { ...user("comment"), role: "assistant" }, second, user("u2"), third,
+  ]).entries.filter(entry => entry.kind === "assistant-turn");
+  assert.deepEqual(turns.map(turn => turnToolImageOutputs(turn.parts)), [
+    [{ kind: "browser", messages: [first, second] }, { kind: "other", message: other }],
+    [{ kind: "browser", messages: [third] }],
+  ]);
 });
