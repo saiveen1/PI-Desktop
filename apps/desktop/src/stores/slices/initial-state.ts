@@ -68,6 +68,7 @@ export function createInitialState(): AppStateData {
     draftConfiguration: null,
     isRunning: false,
     runningSessions: {},
+    composerCompactions: {},
     agentStatuses: {},
     latestTurnResults: {},
     sessionOutcomes: {},

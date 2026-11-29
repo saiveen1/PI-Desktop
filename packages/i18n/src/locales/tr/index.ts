@@ -529,6 +529,7 @@ export const tr = {
     moveQueuedPromptDown: "Aşağı taşı",
     editQueuedPrompt: "Düzenle",
     editQueuedPromptBusy: "Bu sıradaki iletiyi düzenlemeden önce giriş alanını temizle",
+    sendAfterCompaction: "Sıkıştırma başarılı olursa gönderilir. Taslağı düzenlemek gönderimi iptal eder.",
     sendWhileRunning: "Takip mesajı gönder · {{shortcut}} ile yönlendir",
     steeringUnavailable: "Bu tur artık yönlendirme kabul edemiyor. Taslağınız korundu.",
     nativeSessionBusy: "Bu yerel Pi oturumu hâlâ yanıtlıyor. Göndermeden önce durdurun veya yanıtın bitmesini bekleyin.",

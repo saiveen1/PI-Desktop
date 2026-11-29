@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import { beginComposerCompaction } from "../runtime/composer-compaction";
 import { isRemoteSession, sessionAllows } from "../../lib/remote-session-safety";
 import type {
   UiMessage,
@@ -70,7 +71,8 @@ export function createTranscriptSlice({
     compactContext: async () => {
       const state = get();
       const sessionId = state.activeSessionId;
-      if (!sessionId || state.isRunning) return;
+      if (!sessionId || state.isRunning || state.composerCompactions?.[sessionId]) return;
+      const gate = beginComposerCompaction({ get, set }, sessionId, "ipc");
       set((current) => ({
         isRunning: true,
         runningSessions: {
@@ -79,8 +81,10 @@ export function createTranscriptSlice({
         },
       }));
       try {
-        await api.compact({ sessionId });
+        const result = await api.compact({ sessionId });
+        gate.finish(result.accepted);
       } catch (error) {
+        gate.finish(false);
         set((current) => ({
           isRunning:
             current.activeSessionId === sessionId ? false : current.isRunning,
@@ -495,6 +499,7 @@ export function createTranscriptSlice({
       if (!sessionId) return;
       const target = stateBeforeAbort.sessions.find((session) => session.id === sessionId);
       if (!sessionAllows(target, "canStop")) return;
+      stateBeforeAbort.composerCompactions?.[sessionId]?.cancel();
       if (target?.source === "pi-native" || isRemoteSession(target)) {
         await api.abort(sessionId);
         runtime.submittedComposerDrafts.delete(sessionId);

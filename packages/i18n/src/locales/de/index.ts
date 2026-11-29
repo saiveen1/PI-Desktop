@@ -520,6 +520,7 @@ export const de = {
     "moveQueuedPromptDown": "Nach unten",
     "editQueuedPrompt": "Bearbeiten",
     "editQueuedPromptBusy": "Leeren Sie das Eingabefeld, bevor Sie diese wartende Nachricht bearbeiten",
+    sendAfterCompaction: "Nach erfolgreicher Komprimierung senden. Änderungen am Entwurf brechen das Senden ab.",
     sendWhileRunning: "Folgenachricht senden · {{shortcut}} zum Lenken",
     steeringUnavailable: "Diese Runde nimmt keine weiteren Eingaben an. Dein Entwurf wurde behalten.",
     nativeSessionBusy: "Diese native Pi-Sitzung antwortet noch. Stoppe sie oder warte auf die Antwort, bevor du sendest.",

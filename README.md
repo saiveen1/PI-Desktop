@@ -102,6 +102,7 @@ This edition strengthens the existing framework rather than replacing it.
   continuation guidance distinguishes completed work from pending or uncertain
   actions. Completed tasks do not regain old prompts. This reduces context loss,
   not a guarantee against all model repetition or duplicate external effects.
+  You can draft the next message during compaction. Send waits for success; failure keeps the text and attachments editable.
 
 ### More controllable subagent collaboration
 

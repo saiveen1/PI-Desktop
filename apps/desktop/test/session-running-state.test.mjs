@@ -16,6 +16,7 @@ await build({
     contents: `
       export { useAppStore } from "./src/stores/app-store";
       export { api } from "./src/lib/api";
+      export { useComposerSubmit } from "./src/features/chat/composer/hooks/useComposerSubmit";
       export { sidebarSessionStatus } from "./src/lib/sidebar-session-status";
       export { PROTOCOL_VERSION } from "@pi-desktop/shared";
     `,
@@ -200,6 +201,67 @@ test("manual compaction can publish activity after a completed turn", () => {
   h.emit({ type: "compaction_end", reason: "manual", ok: false }, { turnId: "compact-2", ts: 3 });
   assert.equal(h.useAppStore.getState().isRunning, false);
   assert.equal(h.indicator(), "selected");
+});
+
+for (const outcome of ["success", "failure", "edited", "switched", "stop", "fallback", "runtime lost"]) {
+  test(`composer during manual compaction: ${outcome}`, async () => {
+    const h = harness();
+    h.status(false);
+    const completion = Promise.withResolvers();
+    h.api.compact = () => completion.promise;
+    const compact = h.useAppStore.getState().compactContext();
+    const image = { kind: "image", name: "image.png", path: "/image.png", sessionId: "running" };
+    const snapshot = { text: "check this", fileReferences: [image] };
+    let revision = 1;
+    const calls = [];
+    const composer = h.useComposerSubmit({
+      value: snapshot.text, draftKey: "running", activeSessionId: "running", activeFileReferences: [image],
+      modelReady: true, sendBlocked: false, localCommandsAllowed: false,
+      invalidateComposerTransforms() {}, t: (key) => key, showToast() {}, queuedPrompts: [],
+      sendPrompt: async (_content, draft, sessionId) => { calls.push([sessionId, draft]); return true; },
+      steerPrompt: assert.fail, sendQueuedNow: assert.fail,
+      draft: { ref: { current: null }, draftRevision: () => revision, draftSnapshot: () => snapshot,
+        clearDraftForKey: () => calls.push("clear"), restoreDraftForKey: assert.fail },
+    });
+    await composer.submit(true);
+    const first = composer.submit();
+    const last = composer.submit();
+    h.emit({ type: "compaction_start", reason: "manual" });
+    h.emit({ type: "compaction_end", reason: "manual", ok: true,
+      ...(outcome === "fallback" ? { fallback: "retained_tail" } : {}) });
+    await first;
+    assert.deepEqual(calls, [], "the runtime event alone cannot release the Host reservation");
+    if (outcome === "edited") revision++;
+    if (outcome === "switched") {
+      h.useAppStore.setState({ activeSessionId: "other" });
+      h.useAppStore.setState({ activeSessionId: "running" });
+    }
+    if (outcome === "stop") {
+      h.api.abort = async () => ({ ok: true });
+      await h.useAppStore.getState().abort();
+    }
+    if (outcome === "runtime lost") h.useAppStore.getState().handleRuntimeUnavailable();
+    if (outcome === "failure") completion.reject(new Error("failed"));
+    else completion.resolve({ accepted: true });
+    await Promise.all([compact, last]);
+    assert.deepEqual(calls, outcome === "success" ? ["clear", ["running", snapshot]] : []);
+    assert.deepEqual(h.useAppStore.getState().composerCompactions, {});
+  });
+}
+
+test("automatic compaction ignores child and stale completions and never releases a failed checkpoint", async () => {
+  const h = harness();
+  for (const ok of [false, true]) {
+    h.emit({ type: "compaction_start", reason: "threshold" });
+    const gate = h.useAppStore.getState().composerCompactions.running;
+    const waiting = gate.wait();
+    const end = { type: "compaction_end", reason: "threshold", ok };
+    h.emit(end, { parentToolCallId: "child" });
+    h.emit(end, { turnId: "previous" });
+    assert.equal(h.useAppStore.getState().composerCompactions.running, gate);
+    h.emit(end);
+    assert.equal(await waiting, ok);
+  }
 });
 
 test("an idle runtime does not clear an approved plan's queued execution", () => {

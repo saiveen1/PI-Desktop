@@ -302,7 +302,7 @@ export function createQueueSlice({
 
     sendQueuedNow: async (promptId) => {
       const sessionId = get().activeSessionId;
-      if (!sessionId) return;
+      if (!sessionId || get().composerCompactions?.[sessionId]) return;
       const item = queuedPromptForSession(
         get().queuedPrompts,
         sessionId,
@@ -351,6 +351,7 @@ export function createQueueSlice({
     steerPrompt: async (content, draft) => {
       const state = get();
       const sessionId = state.activeSessionId;
+      if (sessionId && state.composerCompactions?.[sessionId]) return false;
       if (!sessionAllows(state.sessions.find((session) => session.id === sessionId), "canSteer")) return false;
       const expectedTurnId = sessionId ? state.agentStatuses[sessionId]?.currentTurnId : undefined;
       if (

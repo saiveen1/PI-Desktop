@@ -118,6 +118,7 @@ export function ComposerToolbar({
 }: ComposerToolbarProps) {
   const platform = (window.piDesktop?.platform ?? "darwin") as ShortcutPlatform;
   const personaSaving = useAppStore((state) => !!workSessionId && state.personaWrites?.[workSessionId] === true);
+  const compacting = useAppStore((s) => !!workSessionId && !!s.composerCompactions?.[workSessionId]);
   const steeringShortcut = keybindingDisplayParts("Alt+Enter", platform).join("+");
   return (
     <div className="composer-toolbar">
@@ -270,7 +271,7 @@ export function ComposerToolbar({
             className="send-btn"
             ariaLabel={modelReady ? t("chat.send") : t("settings.addProvider")}
             tooltip={
-              runActive
+              compacting ? t("chat.sendAfterCompaction") : runActive
                 ? t("chat.sendWhileRunning", { shortcut: steeringShortcut })
                 : modelReady
                   ? t("chat.send")

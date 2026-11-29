@@ -1,3 +1,4 @@
+import { beginComposerCompaction } from "../runtime/composer-compaction";
 import { projectPlanHistory } from "../../lib/plan-history";
 import i18n from "i18next";
 import {
@@ -148,6 +149,9 @@ export function createEventsSlice({
 
   return {
     handleRuntimeUnavailable: () => {
+      for (const [id, gate] of Object.entries(get().composerCompactions ?? {})) {
+        if (!isRemoteSession({ id })) gate.finish(false);
+      }
       set((state) => {
         const remoteIds = new Set(state.sessions.filter(isRemoteSession).map((session) => session.id));
         const sessionIds = new Set([
@@ -263,6 +267,20 @@ export function createEventsSlice({
       }
       const event = envelope.event;
       if (!envelope.parentToolCallId) {
+        const gate = get().composerCompactions?.[envelope.sessionId];
+        if (event.type === "compaction_start") {
+          beginComposerCompaction({ get, set }, envelope.sessionId, "event", envelope.turnId);
+        } else if (gate && (!gate.turnId || !envelope.turnId || gate.turnId === envelope.turnId)) {
+          if (event.type === "compaction_end") {
+            // A manual IPC still owns the Host reservation after this event.
+            const ready = event.ok && !event.fallback;
+            if (gate.owner === "event") gate.finish(ready);
+            else if (!ready) gate.cancel();
+          } else if (event.type === "agent_end" || event.type === "error") {
+            if (gate.owner === "event") gate.finish(false);
+            else gate.cancel();
+          }
+        }
         if (event.type === "agent_start" || event.type === "turn_start" ||
           (event.type === "compaction_start" && event.reason === "manual")) {
           runEventOwners.set(envelope.sessionId, { turnId: envelope.turnId, ended: false });

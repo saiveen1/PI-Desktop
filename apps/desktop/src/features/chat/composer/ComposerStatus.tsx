@@ -1,3 +1,4 @@
+import { useAppStore } from "../../../stores/app-store";
 import type { TFunction } from "i18next";
 import { TooltipButton } from "../../../components/ui";
 import {
@@ -43,6 +44,7 @@ export function ComposerStatus({
   insertDroppedDirectoryPaths,
   dismissDroppedDirectories,
 }: ComposerStatusProps) {
+  const compacting = useAppStore((s) => !!s.activeSessionId && !!s.composerCompactions?.[s.activeSessionId]);
   return (
     <>
       {queuedPrompts.length ? (
@@ -59,7 +61,7 @@ export function ComposerStatus({
             const promoted = isPromotedQueuedPrompt(item);
             const pending = isPendingQueuedPrompt(item);
             const actionsLocked = promoted || pending;
-            const sendNowLocked = approvalPending || actionsLocked;
+            const sendNowLocked = approvalPending || actionsLocked || compacting;
             // Pending rows have no Host id. Promoted rows keep their order,
             // but remain cancellable until the Host starts delivery.
             const actionLabel = (action: string) =>

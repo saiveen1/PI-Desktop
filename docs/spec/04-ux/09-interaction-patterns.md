@@ -1123,6 +1123,7 @@ may be retained while exactly one workspace supplies the visible shell context.
 - `compaction_start` keeps the session running. Threshold and overflow
   `compaction_end` events remain inside the active run; only `agent_end` or
   `error` settles it. A manual-only checkpoint settles on `compaction_end`.
+- During a blocking checkpoint, Send reserves the current editable draft, not a Host queue entry. Only a successful checkpoint releases the latest explicit send; editing or leaving the conversation keeps it as a draft. Failure, Stop or runtime loss sends nothing. Steering and Send now cannot bypass this wait. Manual requests wait for the IPC verdict, not just the earlier runtime event.
 - Every successful compaction shows one warning toast: earlier detail is gone,
   and starting a fresh session is a decision only the user can make. The three
   more specific toasts stay on top of it — a successful manual `/compact`

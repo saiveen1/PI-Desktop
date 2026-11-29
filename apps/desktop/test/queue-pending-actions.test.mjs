@@ -122,6 +122,10 @@ test("Send now promotes queued input without stopping the running session", asyn
     assert.equal(await slice.sendPrompt("Correct the plan now."), true);
     assert.equal(state.queuedPrompts["session-a"].length, 1);
     assert.equal(invoked.some(([channel]) => channel === IPC.invoke.agentQueuePrioritize), false);
+    state.composerCompactions = { "session-a": {} };
+    await slice.sendQueuedNow("queued-correction");
+    assert.equal(invoked.some(([channel]) => channel === IPC.invoke.agentQueuePrioritize), false);
+    state.composerCompactions = {};
     await slice.sendQueuedNow("queued-correction");
     assert.equal(invoked.filter(([channel]) => channel === IPC.invoke.agentQueuePrioritize).length, 1);
     assert.equal(invoked.some(([channel]) => channel === IPC.invoke.agentStop), false);

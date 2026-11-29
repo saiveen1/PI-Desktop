@@ -3,7 +3,7 @@ import {
   serializeComposerFileReferences,
   serializeInlineComposerFileReferences,
 } from "@pi-desktop/shared";
-import type { AppState } from "../../../../stores/app-store";
+import { useAppStore, type AppState } from "../../../../stores/app-store";
 import { api } from "../../../../lib/api";
 import { runExtensionCommand, runPaletteCommand } from "../../../../lib/commands";
 import { resolveComposerCommand } from "../../../../hooks/use-composer-autocomplete";
@@ -86,6 +86,20 @@ export function useComposerSubmit({
     // so the steer shortcut would otherwise find no draft and do nothing. With
     // the composer empty it sends the first waiting row now instead, which is
     // the same promotion its own Send now button performs.
+    const checkpoint = activeSessionId ? useAppStore.getState().composerCompactions?.[activeSessionId] : undefined;
+    if (checkpoint && steering) return;
+    if (activeSessionId && checkpoint && serializedContent && !sendBlocked) {
+      const editor = draft.ref.current;
+      const revision = draft.draftRevision(draftKey);
+      showToast(t("chat.sendAfterCompaction"), { variant: "info" });
+      let leftSession = false;
+      const unsubscribe = useAppStore.subscribe((state) => { if (state.activeSessionId !== activeSessionId) leftSession = true; });
+      if (!(await checkpoint.wait().finally(unsubscribe))) return;
+      const state = useAppStore.getState();
+      if (leftSession || state.activeSessionId !== activeSessionId || state.composerCompactions[activeSessionId] ||
+          state.pendingPlans[activeSessionId]?.status === "pending" || draft.ref.current !== editor ||
+          draft.draftRevision(draftKey) !== revision) return;
+    }
     if (!serializedContent) {
       const waiting = steering && !sendBlocked ? nextSendableQueuedPrompt(queuedPrompts) : undefined;
       if (waiting) await sendQueuedNow(waiting.id);

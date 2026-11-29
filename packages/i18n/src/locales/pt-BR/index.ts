@@ -519,6 +519,7 @@ export const ptBR = {
     moveQueuedPromptDown: "Mover para baixo",
     editQueuedPrompt: "Editar",
     editQueuedPromptBusy: "Limpe o campo de entrada antes de editar esta mensagem na fila",
+    sendAfterCompaction: "Enviar se a compactação for concluída com sucesso. Editar o rascunho cancela o envio.",
     sendWhileRunning: "Enviar acompanhamento · {{shortcut}} para orientar o agente",
     steeringUnavailable: "Não é mais possível orientar esta rodada. Seu rascunho foi mantido.",
     nativeSessionBusy: "Esta sessão nativa do Pi ainda está respondendo. Interrompa-a ou aguarde a resposta terminar antes de enviar.",

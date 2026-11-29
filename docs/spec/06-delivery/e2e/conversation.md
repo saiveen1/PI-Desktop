@@ -3900,6 +3900,8 @@ fixtures are test entry points, not evidence of a candidate pass.
 
 ## E2E-164: Context compaction preserves the active task boundary
 
+- Composer checkpoint: submit a draft with an image while compaction is paused. Confirm no turn, queue push or steering before success, including repeated Send and Alt+Enter. Success releases the unchanged draft once; failure or Stop leaves text and image editable without delivery. An edit while waiting must not be sent without another explicit Send.
+
 - **Preconditions**: A provider fixture can complete multiple sequential tasks,
   trigger inline automatic compaction at 90% of `hardLimit` (before the hard
   boundary), exercise an active-turn checkpoint during a tool loop, and restart

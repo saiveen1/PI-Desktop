@@ -520,6 +520,7 @@ export const fr = {
     "moveQueuedPromptDown": "Descendre",
     "editQueuedPrompt": "Modifier",
     "editQueuedPromptBusy": "Videz le champ avant de modifier ce message en attente",
+    sendAfterCompaction: "Envoyer si la compaction réussit. Modifier le brouillon annule cet envoi.",
     sendWhileRunning: "Envoyer à la suite · {{shortcut}} pour réorienter",
     steeringUnavailable: "Ce tour ne peut plus recevoir de consignes. Votre brouillon a été conservé.",
     nativeSessionBusy: "Cette session Pi native répond encore. Arrêtez-la ou attendez la fin de la réponse avant d'envoyer.",
