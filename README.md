@@ -40,7 +40,9 @@ This edition strengthens the existing framework rather than replacing it.
 - **Broader repeated-failure protection.** Extend the existing Edit/patch guard to
   Write and repeated identical Bash failures. Successful file changes allow a
   meaningful retest; new, complete context feedback gets limited recovery room.
-  Host capacity refusals have a separate budget instead of looking like bad edits.
+  Host admission refusals have a separate budget instead of looking like bad edits.
+  A same-batch wait timeout says the tool never ran; a capped Grep scan
+  explains that zero returned matches are not an exhaustive result.
 - **Admission before execution.** Reserve background-command capacity before
   starting a process, enforce per-session shell limits, and reserve Host handling
   capacity for completion/cancellation controls. Permission waiting no longer

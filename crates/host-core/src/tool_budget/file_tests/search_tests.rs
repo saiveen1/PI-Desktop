@@ -155,3 +155,154 @@ async fn search_source_order_still_blocks_later_same_batch_write() {
     drop(ready(writer.as_mut()).await.unwrap());
     assert_eq!(budget.snapshot().active, 0);
 }
+
+#[tokio::test]
+async fn grep_reports_source_order_timeout_before_edit_execution() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("a");
+    std::fs::write(&target, "before").unwrap();
+    let budget = ToolBudget::new();
+    let grep = call(0, "Grep", ".");
+    let edit = call(1, "Edit", "a");
+    let grep_ticket = budget.register_file_call(grep.clone()).unwrap();
+    let edit_ticket = budget.register_file_call(edit.clone()).unwrap();
+    budget.seal_file_batch("batch", "s").unwrap();
+    let _grep_call = budget
+        .begin_file_call(
+            &grep_ticket,
+            "s",
+            None,
+            &grep.tool_call_id,
+            "Grep",
+            &grep.args,
+        )
+        .unwrap();
+    let _edit_call = budget
+        .begin_file_call(
+            &edit_ticket,
+            "s",
+            None,
+            &edit.tool_call_id,
+            "Edit",
+            &edit.args,
+        )
+        .unwrap();
+    let search = budget
+        .acquire_files(
+            "s",
+            "Grep",
+            false,
+            resolve(dir.path(), "Grep", "."),
+            Some(grep_ticket),
+        )
+        .await
+        .unwrap();
+    let resources = resolve(dir.path(), "Edit", "a");
+    budget
+        .lock()
+        .batches
+        .classify(&edit_ticket, resources.clone());
+    let result = budget
+        .acquire_request(
+            Request {
+                session_id: "s".into(),
+                class: ToolClass::Mutation,
+                own_worktree: false,
+                resources: Some(resources),
+                ticket: Some(edit_ticket),
+                borrowed_capacity: false,
+            },
+            Duration::ZERO,
+        )
+        .await;
+    let Err(error) = result else {
+        panic!("the edit must remain behind the running search")
+    };
+    assert_eq!(error.code(), "HOST_OVERLOADED");
+    assert_eq!(
+        error.message(),
+        "Timed out waiting for an earlier tool in the same batch; this call did not execute."
+    );
+    assert_eq!(budget.snapshot().active, 1);
+    assert_eq!(budget.snapshot().queued, 0);
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
+    drop(search);
+    assert_eq!(budget.snapshot().active, 0);
+}
+
+#[tokio::test]
+async fn file_lease_timeout_reports_the_conflicting_operation() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a"), "before").unwrap();
+    let budget = ToolBudget::new();
+    let reader = budget
+        .acquire_files(
+            "reader",
+            "Read",
+            false,
+            resolve(dir.path(), "Read", "a"),
+            None,
+        )
+        .await
+        .unwrap();
+    let result = budget
+        .acquire_request(
+            Request {
+                session_id: "writer".into(),
+                class: ToolClass::Mutation,
+                own_worktree: false,
+                resources: Some(resolve(dir.path(), "Edit", "a")),
+                ticket: None,
+                borrowed_capacity: false,
+            },
+            Duration::ZERO,
+        )
+        .await;
+    let Err(
+        error @ AdmissionError::QueueWaitTimeout {
+            reason: WaitReason::Resource,
+        },
+    ) = result
+    else {
+        panic!("an active read must block a same-file edit");
+    };
+    assert_eq!(error.code(), "HOST_OVERLOADED");
+    assert!(error.message().contains("conflicting file operation"));
+    assert_eq!(budget.snapshot().queued, 0);
+    drop(reader);
+    assert_eq!(budget.snapshot().active, 0);
+}
+
+#[tokio::test]
+async fn later_conflicting_waiter_is_not_the_reason_an_earlier_write_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a"), "before").unwrap();
+    let budget = ToolBudget::new();
+    let _first = budget.acquire("first", "Write").await.unwrap();
+    let _second = budget.acquire("second", "Write").await.unwrap();
+    let mut write = Box::pin(budget.acquire_files(
+        "writer",
+        "Edit",
+        false,
+        resolve(dir.path(), "Edit", "a"),
+        None,
+    ));
+    pending(write.as_mut()).await;
+    let mut read = Box::pin(budget.acquire_files(
+        "reader",
+        "Read",
+        false,
+        resolve(dir.path(), "Read", "a"),
+        None,
+    ));
+    pending(read.as_mut()).await;
+    let state = budget.lock();
+    assert!(matches!(
+        state.wait_reason(&state.waiting[0].request, 0),
+        WaitReason::Capacity
+    ));
+    assert!(matches!(
+        state.wait_reason(&state.waiting[1].request, 1),
+        WaitReason::Resource
+    ));
+}

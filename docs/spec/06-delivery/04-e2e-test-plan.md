@@ -398,6 +398,7 @@ E2E-196b, E2E-196c, and E2E-200 (Quality, M6+).
 | C / E / Privacy / Quality — Independent Guard review and settled-turn admission (M6+ maintenance) | [E2E-RUNTIME-observer-guard](e2e/conversation.md#e2e-runtime-observer-guard) |
 | C / E / F / Privacy / Quality — Bounded Endless follow-up turns (M6+ maintenance) | [E2E-RUNTIME-endless-follow-ups](e2e/conversation.md#e2e-runtime-endless-follow-ups) |
 | C / F / Quality — Subagent checkpoint recovery and run policy | E2E-SUBAGENT-checkpoint-recovery, E2E-SUBAGENT-run-policy-settings |
+| C / E / Data safety / Quality — Actionable file-tool admission and bounded search coverage | [E2E-HARNESS-recovery-boundaries](e2e/tools-and-workspace.md#e2e-harness-recovery-boundaries) |
 | C / E — Native Responses image delivery and non-replay | [E2E-IMAGES-native-responses](e2e/conversation.md#e2e-images-native-responses) |
 | Quality (personal Actions build and explicit beta publication) | E2E-PERSONAL-actions-build-and-beta-publication |
 | C / D / E / Quality — Task-first reading, disclosure, child navigation and partial changes | E2E-CHAT-task-first-reading, E2E-CHAT-turn-process-and-thinking-display, E2E-SUBAGENT-detail-tabs, E2E-198 |

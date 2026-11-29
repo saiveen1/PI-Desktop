@@ -41,16 +41,33 @@ impl ToolClass {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum WaitReason {
+    SourceOrder,
+    Resource,
+    Capacity,
+}
+
+impl WaitReason {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::SourceOrder => "source_order",
+            Self::Resource => "resource",
+            Self::Capacity => "capacity",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum AdmissionError {
     QueueFull { queue_depth: usize },
-    QueueWaitTimeout,
+    QueueWaitTimeout { reason: WaitReason },
 }
 
 impl AdmissionError {
     pub fn code(&self) -> &'static str {
         match self {
-            Self::QueueFull { .. } | Self::QueueWaitTimeout => "HOST_OVERLOADED",
+            Self::QueueFull { .. } | Self::QueueWaitTimeout { .. } => "HOST_OVERLOADED",
         }
     }
 
@@ -59,7 +76,17 @@ impl AdmissionError {
             Self::QueueFull { queue_depth } => format!(
                 "host tool capacity is exhausted; bounded queue is full ({queue_depth} queued)"
             ),
-            Self::QueueWaitTimeout => "host tool capacity did not become available in time".into(),
+            Self::QueueWaitTimeout { reason } => {
+                let message = match reason {
+                    WaitReason::SourceOrder => concat!(
+                        "Timed out waiting for an earlier tool in the same batch; ",
+                        "this call did not execute."
+                    ),
+                    WaitReason::Resource => "Timed out waiting for a conflicting file operation.",
+                    WaitReason::Capacity => "host tool capacity did not become available in time",
+                };
+                message.into()
+            }
         }
     }
 }
@@ -235,7 +262,7 @@ struct WaitingRequest {
     ready: Arc<Notify>,
     granted: bool,
     queued_at: Instant,
-    initial_wait_reason: &'static str,
+    initial_wait_reason: WaitReason,
 }
 
 #[derive(Default)]
@@ -267,25 +294,25 @@ impl ToolClass {
 }
 
 impl BudgetState {
-    fn wait_reason(&self, request: &Request) -> &'static str {
+    fn wait_reason(&self, request: &Request, before: usize) -> WaitReason {
         if let Some(resources) = &request.resources {
             if request
                 .ticket
                 .as_deref()
                 .is_some_and(|t| !self.batches.can_run(t, resources))
             {
-                return "source_order";
+                return WaitReason::SourceOrder;
             }
             if self
                 .file_holders
                 .iter()
                 .any(|r| r.execution_conflicts(resources))
-                || !self.can_pass_waiters(request, self.waiting.len())
+                || !self.can_pass_waiters(request, before)
             {
-                return "resource";
+                return WaitReason::Resource;
             }
         }
-        "capacity"
+        WaitReason::Capacity
     }
     fn can_admit(&self, request: &Request) -> bool {
         if let Some(resources) = &request.resources {
@@ -433,10 +460,6 @@ impl BudgetState {
                 return true;
             }
             let prior = &entry.request;
-            // Diagnostic inspection of a queued request must not count itself.
-            if std::ptr::eq(prior, request) {
-                return true;
-            }
             // A running search cannot wait for a writer that needs its slot.
             // Runnable writers still win fairness; active writers always conflict.
             if request.borrowed_capacity && !self.has_capacity(prior) {
@@ -496,7 +519,7 @@ impl QueueGuard {
             budget: self.budget.clone(),
             request: entry.request,
             wait_ms: entry.queued_at.elapsed().as_millis() as u64,
-            initial_wait_reason: entry.initial_wait_reason,
+            initial_wait_reason: entry.initial_wait_reason.as_str(),
         }
     }
 }
@@ -677,7 +700,7 @@ impl ToolBudget {
             let id = state.next_id;
             state.next_id = state.next_id.wrapping_add(1);
             state.queued += 1;
-            let initial_wait_reason = state.wait_reason(&request);
+            let initial_wait_reason = state.wait_reason(&request, state.waiting.len());
             state.waiting.push_back(WaitingRequest {
                 id,
                 request,
@@ -695,21 +718,26 @@ impl ToolBudget {
             Ok(()) => Ok(guard.into_permit()),
             Err(_) => {
                 let state = self.lock();
-                if let Some(entry) = state
+                let (index, entry) = state
                     .waiting
                     .iter()
-                    .find(|entry| Some(entry.id) == guard.id)
-                {
-                    tracing::warn!(session_id = %entry.request.session_id,
-                        tool_class = ?entry.request.class,
-                        initial_wait_reason = entry.initial_wait_reason,
-                        wait_reason = state.wait_reason(&entry.request),
-                        active = state.active, queued = state.queued,
-                        file_holders = state.file_holders.len(),
-                        "tool admission wait timed out");
-                }
+                    .enumerate()
+                    .find(|(_, entry)| Some(entry.id) == guard.id)
+                    .expect("timed-out request remains registered until its guard drops");
+                let reason = if entry.granted {
+                    entry.initial_wait_reason
+                } else {
+                    state.wait_reason(&entry.request, index)
+                };
+                tracing::warn!(session_id = %entry.request.session_id,
+                    tool_class = ?entry.request.class,
+                    initial_wait_reason = entry.initial_wait_reason.as_str(),
+                    wait_reason = reason.as_str(),
+                    active = state.active, queued = state.queued,
+                    file_holders = state.file_holders.len(),
+                    "tool admission wait timed out");
                 drop(state);
-                Err(AdmissionError::QueueWaitTimeout)
+                Err(AdmissionError::QueueWaitTimeout { reason })
             }
         }
     }

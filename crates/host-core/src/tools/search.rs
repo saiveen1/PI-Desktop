@@ -2,6 +2,61 @@
 use super::search_control::SearchControl;
 use super::*;
 
+pub(super) enum GrepTruncation {
+    Complete,
+    CandidateLimit(usize),
+    OutputLimit,
+}
+
+pub(super) fn grep_output(
+    mode: &str,
+    hits: Vec<Value>,
+    counts: Vec<Value>,
+    matched_files: Vec<String>,
+    total_matches: usize,
+    clipped_lines: usize,
+    truncation: GrepTruncation,
+) -> Value {
+    let truncated = !matches!(truncation, GrepTruncation::Complete);
+    let mut notes = Vec::new();
+    match truncation {
+        GrepTruncation::Complete => {}
+        GrepTruncation::CandidateLimit(limit) => notes.push(format!(
+            "results are truncated: candidate file limit ({limit}) reached; scan is incomplete. Narrow path/include and search again"
+        )),
+        GrepTruncation::OutputLimit => notes.push(
+            "results are truncated by the output limit (newest first); narrow path/include or adjust headLimit".into(),
+        ),
+    }
+    if clipped_lines > 0 {
+        notes.push(format!(
+            "{clipped_lines} matching line(s) longer than {MAX_LINE_CHARS} characters were cut"
+        ));
+    }
+    let mut out = match mode {
+        "filesWithMatches" => json!({
+            "files": matched_files,
+            "count": total_matches,
+            "truncated": truncated,
+        }),
+        "count" => json!({
+            "counts": counts,
+            "count": total_matches,
+            "truncated": truncated,
+        }),
+        _ => json!({
+            "matches": hits,
+            "count": hits.len(),
+            "files": matched_files.len(),
+            "truncated": truncated,
+        }),
+    };
+    if !notes.is_empty() {
+        out["notice"] = json!(notes.join("; "));
+    }
+    out
+}
+
 fn candidate_files(
     search_root: &Path,
     ignore_root: &Path,
@@ -39,11 +94,8 @@ fn candidate_files(
             continue;
         };
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
         let relative = path.strip_prefix(search_root).unwrap_or(path);
-        if include.is_some_and(|set| !glob_matches(set, relative)) {
+        if include.is_some_and(|set| !glob_matches(set, relative)) || !path.is_file() {
             continue;
         }
         if candidates.len() >= max_files {
@@ -135,6 +187,7 @@ pub(super) fn tool_grep(
     allow_external_paths: bool,
     hashline: Option<&HashlineContext<'_>>,
     control: &SearchControl,
+    candidate_limit: usize,
 ) -> Result<Value, (String, String)> {
     control.check()?;
     let root = require_workspace(workspace)?;
@@ -212,14 +265,19 @@ pub(super) fn tool_grep(
             ));
         }
     }
-    let (files, mut truncated) = candidate_files(
+    let started = Instant::now();
+    let (files, candidate_capped) = candidate_files(
         &search_dir,
         ignore_root,
         scoped,
         include.as_ref(),
-        GREP_MAX_CANDIDATE_FILES,
+        candidate_limit,
         control,
     )?;
+    let enumeration = started.elapsed();
+    let mut lease_setup = Duration::ZERO;
+    let mut visited = 0;
+    let mut output_capped = false;
     let mut hits: Vec<Value> = Vec::new();
     let mut counts: Vec<Value> = Vec::new();
     let mut matched_files: Vec<String> = Vec::new();
@@ -228,7 +286,10 @@ pub(super) fn tool_grep(
     let mut clipped_lines = 0_usize;
     let mut bytes = 0_usize;
     for path in &files {
+        visited += 1;
+        let lease_started = Instant::now();
         let _file_lease = control.read_file(root, roots, path, allow_external_paths)?;
+        lease_setup += lease_started.elapsed();
         #[cfg(test)]
         file_lease_tests::pause(Some(root), path.to_str());
         control.check()?;
@@ -263,7 +324,7 @@ pub(super) fn tool_grep(
                 "content" => {
                     bytes += shown.len() + line.text.len() + 48;
                     if hits.len() >= head_limit || bytes > BUDGET_SEARCH.max_bytes {
-                        truncated = true;
+                        output_capped = true;
                         stop = true;
                         break;
                     }
@@ -300,10 +361,32 @@ pub(super) fn tool_grep(
             counts.push(json!({"path": shown, "count": file_matches}));
         }
         if mode != "content" && matched_files.len() >= head_limit {
-            truncated = true;
+            output_capped = true;
             break;
         }
     }
+    let elapsed = started.elapsed();
+    if elapsed >= Duration::from_secs(5) {
+        tracing::info!(
+            session_id = hashline.map(|ctx| ctx.session_id),
+            enumeration_ms = enumeration.as_millis() as u64,
+            lease_setup_ms = lease_setup.as_millis() as u64,
+            scan_ms = elapsed
+                .saturating_sub(enumeration + lease_setup)
+                .as_millis() as u64,
+            candidates = files.len(),
+            visited,
+            candidate_capped,
+            "slow Grep scan"
+        );
+    }
+    let truncation = if candidate_capped {
+        GrepTruncation::CandidateLimit(candidate_limit)
+    } else if output_capped {
+        GrepTruncation::OutputLimit
+    } else {
+        GrepTruncation::Complete
+    };
     Ok(hashline::attach_tags(
         grep_output(
             mode,
@@ -312,8 +395,70 @@ pub(super) fn tool_grep(
             matched_files,
             total_matches,
             clipped_lines,
-            truncated,
+            truncation,
         ),
         tags,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn grep_reports_incomplete_zero_matches_at_the_candidate_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "not a match").unwrap();
+        std::fs::write(dir.path().join("b.txt"), "also not a match").unwrap();
+        std::fs::write(dir.path().join("excluded.bin"), "needle").unwrap();
+        let (_owner, control) = SearchControl::new(None);
+        let args = json!({
+            "path": ".", "include": "*.txt", "pattern": "needle",
+            "outputMode": "filesWithMatches", "headLimit": 10
+        });
+        let grep = |limit| {
+            tool_grep(
+                Some(dir.path()),
+                &ContainedRoots::new(),
+                &args,
+                false,
+                None,
+                &control,
+                limit,
+            )
+            .unwrap()
+        };
+        let capped = grep(1);
+        assert_eq!(capped["count"], 0);
+        assert_eq!(capped["truncated"], true);
+        let notice = capped["notice"].as_str().unwrap();
+        assert!(notice.contains("scan is incomplete"), "{notice}");
+        assert!(!notice.contains("headLimit"), "{notice}");
+
+        let complete = grep(2);
+        assert_eq!(complete["count"], 0);
+        assert_eq!(complete["truncated"], false);
+        assert!(complete.get("notice").is_none());
+
+        // Enough candidates were scanned, but matches can still hit a separate limit.
+        std::fs::write(dir.path().join("a.txt"), "needle").unwrap();
+        std::fs::write(dir.path().join("b.txt"), "needle").unwrap();
+        let mut args = args;
+        args["headLimit"] = json!(1);
+        let output_capped = tool_grep(
+            Some(dir.path()),
+            &ContainedRoots::new(),
+            &args,
+            false,
+            None,
+            &control,
+            2,
+        )
+        .unwrap();
+        assert_eq!(output_capped["count"], 1);
+        assert_eq!(output_capped["truncated"], true);
+        let notice = output_capped["notice"].as_str().unwrap();
+        assert!(notice.contains("output limit"), "{notice}");
+        assert!(!notice.contains("candidate file limit"), "{notice}");
+    }
 }

@@ -241,6 +241,12 @@ uses `tool_start` and `tool_end` unchanged for execution and transcript
 correctness. Normal successful operations should not emit per-phase or
 per-request latency records.
 
+A completed in-process Grep scan lasting at least five seconds emits one
+aggregate Host tool diagnostic: candidate enumeration, per-file lease setup
+(identity resolution, queue wait and revalidation), and remaining scan time,
+plus candidate/visited counts and whether the candidate cap was reached. The
+record does not include search patterns, paths, results or file contents.
+
 ### Never
 
 - API keys or raw secrets;

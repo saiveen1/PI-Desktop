@@ -1285,6 +1285,7 @@ async fn run_file_tool(
                 allow_external_paths,
                 hashline,
                 &search_control,
+                GREP_MAX_CANDIDATE_FILES,
             )
             .map_err(Into::into),
             "Write" => tool_write(
@@ -2230,51 +2231,6 @@ fn search_root(
         }
         None => Ok((root.to_path_buf(), ToolRoot::Workspace, false)),
     }
-}
-
-pub(super) fn grep_output(
-    mode: &str,
-    hits: Vec<Value>,
-    counts: Vec<Value>,
-    matched_files: Vec<String>,
-    total_matches: usize,
-    clipped_lines: usize,
-    truncated: bool,
-) -> Value {
-    let mut notes: Vec<String> = Vec::new();
-    if truncated {
-        notes.push(
-            "results are truncated (ordered by modification time, newest first); narrow path/include or raise headLimit".into(),
-        );
-    }
-    if clipped_lines > 0 {
-        notes.push(format!(
-            "{clipped_lines} matching line(s) longer than {MAX_LINE_CHARS} characters were cut"
-        ));
-    }
-
-    let mut out = match mode {
-        "filesWithMatches" => json!({
-            "files": matched_files,
-            "count": total_matches,
-            "truncated": truncated,
-        }),
-        "count" => json!({
-            "counts": counts,
-            "count": total_matches,
-            "truncated": truncated,
-        }),
-        _ => json!({
-            "matches": hits,
-            "count": hits.len(),
-            "files": matched_files.len(),
-            "truncated": truncated,
-        }),
-    };
-    if !notes.is_empty() {
-        out["notice"] = json!(notes.join("; "));
-    }
-    out
 }
 
 fn mint_grep_tags(

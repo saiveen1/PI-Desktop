@@ -6,7 +6,8 @@
 //! Spawn failures and `rg` exit 2 fall back to the in-process searcher so a
 //! missing or broken install never changes the tool's public shape.
 
-use super::{clip_chars, display_tool_path, grep_output, BUDGET_SEARCH, MAX_LINE_CHARS};
+use super::search::{grep_output, GrepTruncation};
+use super::{clip_chars, display_tool_path, BUDGET_SEARCH, MAX_LINE_CHARS};
 use crate::workspace::ToolRoot;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -283,7 +284,11 @@ fn build_result(
         matched_files,
         total_matches,
         clipped_lines,
-        truncated,
+        if truncated {
+            GrepTruncation::OutputLimit
+        } else {
+            GrepTruncation::Complete
+        },
     )
 }
 

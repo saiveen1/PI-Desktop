@@ -77,10 +77,12 @@ other mutations retain single-write admission and exclude coordinated writes
 in both arrival orders. An older source-ready conservative mutation waiter
 prevents later coordinated writes from continuously refilling that session;
 unready successors and source-predecessor bypass retain the DAG exceptions.
-The bounded admission wait still returns HOST_OVERLOADED after 30 seconds.
-Audit/debug diagnostics record total admission wait and its initial reason
-(source_order, resource or capacity); these are not disjoint duration segments.
-Timeout warnings also record current reason and active/queued/resource counts.
+The bounded admission wait still returns `HOST_OVERLOADED` after 30 seconds.
+The error text distinguishes waiting for an earlier same-batch tool, a file
+resource, or capacity; the refused call did not execute. Audit/debug diagnostics
+record total admission wait and its initial reason (`source_order`, `resource`
+or `capacity`); these are not disjoint duration segments. Timeout warnings also
+record the reason at the deadline and active/queued/resource counts.
 
 Identity/address is revalidated under the granted lease before review snapshots
 and in the actual blocking file task. A changed binding fails without writing
@@ -103,6 +105,10 @@ order remains conservative. Cancelling the async waiter signals the blocking
 search, checked between directory entries/buffered chunks and during lease
 waits; a single kernel I/O call is not forcibly interrupted. See
 [search isolation](../../adr/search-file-lease-isolation.md).
+
+The in-process Grep candidate cap and result-output budget both set `truncated`,
+but the notice distinguishes them. A capped scan is incomplete even if it
+returned zero matches; raising `headLimit` does not expand the candidate scan.
 
 Host resources replace sidecar PathMutex around calls on the supported path;
 the legacy path retains its original locking. Existing permission, Hashline,

@@ -1,4 +1,4 @@
-use super::{AdmissionError, ToolBudget, ToolPermit, MAX_QUEUED_TOOLS};
+use super::{AdmissionError, ToolBudget, ToolPermit, WaitReason, MAX_QUEUED_TOOLS};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
@@ -373,8 +373,13 @@ async fn timeout_removes_only_its_queue_entry_and_preserves_running_capacity() {
         .acquire_with_timeout("timed-out", "Bash", false, Duration::ZERO)
         .await;
     match result {
-        Err(error @ AdmissionError::QueueWaitTimeout) => {
+        Err(
+            error @ AdmissionError::QueueWaitTimeout {
+                reason: WaitReason::Capacity,
+            },
+        ) => {
             assert_eq!(error.code(), "HOST_OVERLOADED");
+            assert!(error.message().contains("capacity"));
         }
         _ => panic!("exhausted capacity must time out without admission"),
     }

@@ -2899,6 +2899,8 @@ session data is used.
   background starts for missing sessions and full session/global limits before
   the executable callback. Cancel pending spawns and retry after release. Keep
   two session-A shells active; A's third waits while session B can start.
+  In a synthetic file batch, keep Grep active while a later Edit reaches the
+  admission deadline. Run a no-match Grep with an exhausted candidate budget.
 - **Expected:** Bash-only irrelevant fields are removed before schema validation;
   identity/timeout/delegation checks still reject invalid calls. Three admission
   failures stop with HOST_OVERLOADED, not a mutation error. New complete reveals
@@ -2909,6 +2911,9 @@ session data is used.
   work. Admission refusal never launches a background command. Approval waiting
   has no aggregate deadline; the full native execution timeout starts afterward.
   Per-session and global shell limits release symmetrically on cancellation.
+  The later Edit reports same-batch waiting and never changes the target. The
+  zero-match search reports incomplete coverage without suggesting a larger
+  `headLimit`. Same-file lease exclusion remains intact.
 - **Traceability:** Runtime Session job controls, Tools and Permissions §4d,
   line-anchored Edit §9.3, and component tool status states.
 - **Automated entry points:** `harness-recovery-user-path.test.ts`,
@@ -2917,6 +2922,8 @@ session data is used.
   fallback and conflicting insertion tests cover the actual file/process layer.
   Host coverage: `rpc/admission_tests.rs`, `background_tasks/admission_tests.rs`
   and `tool_budget/tests.rs`. See [candidate validation](../../../testing/harness-recovery-2026-11-08.md).
+  Grep budget and source-order coverage live in `tools/search.rs` and
+  `tool_budget/file_tests/search_tests.rs`.
 - **Acceptance:** C / E / Data safety / Quality. **Milestone:** maintenance.
 - **Status:** Candidate checks are reported with delivery; source tests do not
   establish acceptance by an older installed Desktop.
