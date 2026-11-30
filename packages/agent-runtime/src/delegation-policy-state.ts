@@ -39,8 +39,10 @@ export class DelegationPolicyState {
   private revision?: string;
   private readonly retiredRevisions = new Set<string>();
 
-  constructor(settings: DelegationSettings | undefined, private readonly fetch: () => Promise<unknown>, selectionMode?: "task-fit") {
+  constructor(settings: DelegationSettings | undefined, private readonly fetch: () => Promise<unknown>, selectionMode?: "task-fit",
+    private readonly onSettings?: (settings?: DelegationSettings) => void) {
     this.current = { settings, selectionMode };
+    this.onSettings?.(settings);
   }
 
   get value(): CurrentDelegationPolicy { return this.current; }
@@ -90,6 +92,7 @@ export class DelegationPolicyState {
       this.supported = true;
       this.revision = next.revision;
       this.current = { settings: next.settings, modelKeys: next.modelKeys, selectionMode: next.selectionMode };
+      this.onSettings?.(next.settings);
       return this.current;
     }
   }

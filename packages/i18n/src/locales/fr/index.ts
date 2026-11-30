@@ -1175,6 +1175,8 @@ export const fr = {
     delegationMaxDefinitionsHelp: "Nombre maximal de rôles distincts chargés par conversation, rôles intégrés compris ; pas une limite cumulée de tâches. S’applique au prochain lancement du moteur. Un catalogue plus grand consomme davantage de jetons.",
     delegationMaxConcurrent: "Sous-agents simultanés par conversation",
     delegationMaxConcurrentHelp: "S’applique aux prochains démarrages Task de chaque conversation. Réduire la limite n’arrête pas les tâches actives. Une valeur élevée augmente l’utilisation de l’API et des ressources.",
+    delegationMaxResumableChains: "Chaînes reprenables par rôle",
+    delegationMaxResumableChainsHelp: "Nombre maximal de chaînes reprenables terminées conservées par rôle dans chaque conversation. Les chaînes actives ne comptent pas ; cette limite est distincte de la simultanéité.",
     delegationLimitsRange: "{{min}}–{{max}} ; défaut {{default}}",
     delegationLimitsReset: "Rétablir la capacité par défaut",
     delegationRunTitle: "Exécution et récupération",

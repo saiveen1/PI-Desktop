@@ -257,9 +257,12 @@ export const MAX_SUBAGENT_DEFINITIONS = DEFAULT_DELEGATION_LIMITS.maxDefinitions
 export const MAX_SUBAGENT_PROVIDERS = 8;
 /** Default running delegates per session, across batches (see ADR 0089). */
 export const MAX_SUBAGENT_CONCURRENCY = DEFAULT_DELEGATION_LIMITS.maxConcurrent;
-/** Resumable chains kept per subagent name before the oldest is evicted
- * (ADR 0279). A chain is one delegate session across any number of `resume`s. */
-export const MAX_RESUMABLE_CHAINS_PER_AGENT = 2;
+/**
+ * Default number of settled resumable chains retained per subagent name (ADR 0279).
+ * @deprecated Use `DEFAULT_DELEGATION_LIMITS.maxResumableChainsPerAgent` for the
+ * default or `resolveDelegationLimits(settings.limits)` for the effective limit.
+ */
+export const MAX_RESUMABLE_CHAINS_PER_AGENT = DEFAULT_DELEGATION_LIMITS.maxResumableChainsPerAgent;
 /** Cumulative lines a chain's read-only tools may read before it leaves the
  * resumable list and the next delegation for that work runs cold (ADR 0279). */
 export const MAX_RESUMABLE_READ_LINES = 50_000;

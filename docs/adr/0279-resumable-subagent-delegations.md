@@ -124,11 +124,13 @@ run after settlement. It never forks a chain or creates overlapping workers.
 
 ### 7. Resumable chains are bounded, LRU, per agent name
 
-`MAX_RESUMABLE_CHAINS_PER_AGENT = 2`, chains are exempt from
-`pruneFinishedDelegations`, and exceeding the bound evicts the least-recently-used
-whole chain at settlement, registry entry and reverse-map entries together. A
-chain whose latest run still works is never evicted and does not count against
-the two settled-chain limit. Eviction removes resumability, not necessarily the
+The per-role limit bounds the registry and the list returned to the parent. Two
+remains the compatibility default, not a requirement of the resume protocol.
+Users can set `delegation.limits.maxResumableChainsPerAgent` to an integer from
+1 to 100. Chains are exempt from `pruneFinishedDelegations`; settlement,
+hydration and policy refresh enforce the limit by evicting the least recently
+active settled chain and its reverse-map entries. Running chains do not count
+and are never evicted. Eviction removes resumability, not necessarily the
 historical report. Reliable same-session history may still establish that an
 ID was previously known without retaining the chain for resume; it need not
 recognize every evicted ID.
@@ -140,7 +142,7 @@ Cumulative read volume therefore no longer prevents resume; a 50001-line audit
 must not discard its findings just because it was expensive. The existing seed
 projection removes old tool call/result pairs together and retains the original
 task. The validated report supplements that bounded context. Read counts and
-file lists remain telemetry, and the two-chain LRU retention limit is unchanged.
+file lists remain telemetry, independent of the configured retention limit.
 
 ### 9. The parent discovers a resumable list through `TaskList`
 

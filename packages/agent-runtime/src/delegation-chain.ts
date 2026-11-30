@@ -6,9 +6,7 @@
  * only ever passes a `delegationId`, and the reverse map finds the chain.
  */
 
-import {
-  MAX_RESUMABLE_CHAINS_PER_AGENT,
-} from "@pi-desktop/shared";
+import { DEFAULT_DELEGATION_LIMITS, resolveDelegationLimits, type DelegationSettings } from "@pi-desktop/shared";
 import {
   formatResumableList,
   type DelegationChain,
@@ -34,6 +32,14 @@ export class DelegationChainRegistry {
   private readonly chains = new Map<string, DelegationChain>();
   /** Every live `delegationId` on a chain, pointing at that chain's session id. */
   private readonly byDelegationId = new Map<string, string>();
+  private retention: number = DEFAULT_DELEGATION_LIMITS.maxResumableChainsPerAgent;
+
+  applySettings(settings?: DelegationSettings): void {
+    const limit = resolveDelegationLimits(settings?.limits).maxResumableChainsPerAgent;
+    if (this.retention === limit) return;
+    this.retention = limit;
+    this.evictOverflow();
+  }
 
   hydrate(chains: DelegationChain[]): void {
     this.chains.clear();
@@ -239,7 +245,7 @@ export class DelegationChainRegistry {
     const reason = recorded
       ? `Delegation "${id}" was recorded in this session but its chain is no longer retained for resume.`
       : `Unknown delegation "${id}". No matching Task record is available in this session.`;
-    const hint = `At most ${MAX_RESUMABLE_CHAINS_PER_AGENT} settled chains per agent are retained. Check TaskList's resumable entries for the intended task, or use its recorded report; do not substitute another chain or repeat completed work.`;
+    const hint = `At most ${this.retention} settled ${this.retention === 1 ? "chain" : "chains"} per agent can be retained. Check TaskList's resumable entries for the intended task, or use its recorded report; do not substitute another chain or repeat completed work.`;
     return {
       message: `${reason} ${hint} ${available ? `Reusable: ${available}.` : "No reusable subagent sessions in this conversation."}`,
       metadata: { code: recorded ? "DELEGATION_RESUME_NOT_RETAINED" : "DELEGATION_RESUME_UNKNOWN" },
@@ -281,7 +287,7 @@ export class DelegationChainRegistry {
       const settled = group
         .filter((chain) => chain.latestStatus !== "running")
         .sort((left, right) => right.lastActivityAt - left.lastActivityAt);
-      for (const stale of settled.slice(MAX_RESUMABLE_CHAINS_PER_AGENT)) {
+      for (const stale of settled.slice(this.retention)) {
         this.drop(stale.delegateSessionId);
       }
     }

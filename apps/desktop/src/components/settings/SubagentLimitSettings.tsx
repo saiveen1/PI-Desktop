@@ -11,6 +11,7 @@ import { Button, Input } from "../ui";
 const fields = [
   { key: "maxDefinitions", label: "settings.delegationMaxDefinitions", help: "settings.delegationMaxDefinitionsHelp" },
   { key: "maxConcurrent", label: "settings.delegationMaxConcurrent", help: "settings.delegationMaxConcurrentHelp" },
+  { key: "maxResumableChainsPerAgent", label: "settings.delegationMaxResumableChains", help: "settings.delegationMaxResumableChainsHelp" },
 ] as const;
 
 export function SubagentLimitSettings({ limits, disabled, onChange }: {

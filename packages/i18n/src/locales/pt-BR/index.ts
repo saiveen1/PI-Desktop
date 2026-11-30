@@ -1174,6 +1174,8 @@ export const ptBR = {
     delegationMaxDefinitionsHelp: "Máximo de funções distintas carregadas por conversa, incluindo as integradas; não é um limite acumulado de tarefas. Aplica-se na próxima inicialização do runtime. Catálogos maiores consomem mais tokens.",
     delegationMaxConcurrent: "Subagentes simultâneos por conversa",
     delegationMaxConcurrentHelp: "Aplica-se às próximas inicializações de Task em cada conversa. Reduzir não interrompe tarefas ativas. Valores maiores aumentam o uso de API e recursos.",
+    delegationMaxResumableChains: "Cadeias retomáveis por função",
+    delegationMaxResumableChainsHelp: "Máximo de cadeias retomáveis finalizadas mantidas por função em cada conversa. Cadeias ativas não contam; este limite é separado do limite de simultaneidade.",
     delegationLimitsRange: "{{min}}–{{max}}; padrão {{default}}",
     delegationLimitsReset: "Restaurar capacidade padrão",
     delegationRunTitle: "Execução e recuperação",

@@ -877,18 +877,21 @@ profiles.
 
 ### Subagent scheduling model editor
 
-Scheduling includes a Capacity limits card with two global integer fields:
-Role catalog limit (1–128, default 16, including builtins) and Concurrent
-subagents per conversation (1–64, default 10). These persist as optional
-`delegation.limits.maxDefinitions` / `maxConcurrent`, not role frontmatter or a
-per-window cumulative task quota. Labels explain prompt-token/API/resource costs.
+Scheduling includes a Capacity limits card with three global integer fields:
+role catalog limit (1–128, default 16, including builtins), concurrent subagents
+per conversation (1–64, default 10), and settled chains retained for resume per
+role in a conversation (1–100, default 2). These persist as optional fields of
+`delegation.limits`: `maxDefinitions`, `maxConcurrent`, and
+`maxResumableChainsPerAgent`. Retention does not change concurrency, stop running
+children, or delete reports; increasing it does not guarantee recovery of an
+already evicted chain. Labels explain what each limit counts.
 Catalog changes apply when Desktop next loads the runtime catalog; concurrency
 changes affect later Task admissions without terminating existing children.
 Show inclusive ranges/defaults, retain invalid drafts with localized feedback,
 and block Save for empty, fractional or out-of-range values. Restore capacity
 defaults changes only these fields, preserving model/approval/execution drafts.
 Use the existing explicit Save transaction; failure retains all draft values.
-Viewing legacy defaults does not write settings. Old policies keep 16/10.
+Viewing legacy defaults does not write settings. Old policies keep 16/10/2.
 
 Subagents has separate Roles and Scheduling tabs. Scheduling adds an Execution
 and recovery card with three numeric controls: optional tool budget, optional

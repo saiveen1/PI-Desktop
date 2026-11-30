@@ -2143,8 +2143,8 @@ export class DesktopAgentRuntime {
     this.subagents = opts.subagents ?? [];
     this.subagentProviders = opts.subagentProviders ?? {};
     this.subagentModelKeys = new Set(opts.subagentModelKeys ?? []);
-    this.delegationPolicy = new DelegationPolicyState(opts.delegationSettings,
-      () => this.host.call("provider.delegationSnapshot", { sessionId: this.sessionId }), opts.delegationSelectionMode);
+    this.delegationPolicy = new DelegationPolicyState(opts.delegationSettings, () => this.host.call("provider.delegationSnapshot", { sessionId: this.sessionId }),
+      opts.delegationSelectionMode, settings => this.delegationChains.applySettings(settings));
     this.delegationAuthorization = opts.delegationAuthorization === true;
     this.subagentOverrideProviders = {};
     if (!isCommandShellOption(opts.commandShell) || !opts.commandShell.available) {

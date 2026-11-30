@@ -80,6 +80,7 @@ fn validate_limits(value: &Value) -> Result<(), &'static str> {
         let (min, max) = match key.as_str() {
             "maxDefinitions" => (1.0, 128.0),
             "maxConcurrent" => (1.0, 64.0),
+            "maxResumableChainsPerAgent" => (1.0, 100.0),
             _ => return Err("delegation.limits contains an unknown field"),
         };
         if !integer_in_range(Some(value), min, max) {
@@ -162,7 +163,7 @@ pub(super) mod tests {
         json!({
             "version": 1,
             "approvalTimeoutSeconds": 60,
-            "limits": { "maxDefinitions": 24, "maxConcurrent": 12 },
+            "limits": { "maxDefinitions": 24, "maxConcurrent": 12, "maxResumableChainsPerAgent": 7 },
             "runPolicy": { "maxToolCalls": 27, "maxDurationSeconds": 120,
                 "finalReportTimeoutSeconds": 9 },
             "models": [
@@ -325,7 +326,11 @@ pub(super) mod tests {
             value["failurePolicy"] = failure_policy;
             cases.push(value);
         }
-        for (field, max) in [("maxDefinitions", 128), ("maxConcurrent", 64)] {
+        for (field, max) in [
+            ("maxDefinitions", 128),
+            ("maxConcurrent", 64),
+            ("maxResumableChainsPerAgent", 100),
+        ] {
             for invalid in [
                 json!(0),
                 json!(max + 1),
@@ -361,6 +366,8 @@ pub(super) mod tests {
             json!({"maxDefinitions": 1}),
             json!({"maxConcurrent": 1}),
             json!({"maxDefinitions": 128, "maxConcurrent": 64}),
+            json!({"maxResumableChainsPerAgent": 1}),
+            json!({"maxResumableChainsPerAgent": 100}),
         ] {
             let mut settings = legacy.clone();
             settings["delegation"]["limits"] = limits;

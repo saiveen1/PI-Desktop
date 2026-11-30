@@ -319,12 +319,14 @@ window.runPolicyProbe = async () => {
 };
 
 window.capacityProbe = async () => {
-  const labels = { maxDefinitions: "settings.delegationMaxDefinitions", maxConcurrent: "settings.delegationMaxConcurrent" };
+  const labels = { maxDefinitions: "settings.delegationMaxDefinitions", maxConcurrent: "settings.delegationMaxConcurrent", maxResumableChainsPerAgent: "settings.delegationMaxResumableChains" };
   const values = () => Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, Number(field(i18n.t(label)).value)]));
   const equals = (actual, expected, message) => check(JSON.stringify(actual) === JSON.stringify(expected), message + ": " + JSON.stringify(actual));
   const saved = () => waitFor(() => [...document.querySelectorAll('[role="status"]')]
     .some(node => node.textContent === i18n.t("settings.delegationSaved")), "capacity save did not finish");
   for (const [locale, catalog] of Object.entries(catalogs)) {
+    check(typeof catalog.settings.delegationMaxResumableChains === "string" &&
+      typeof catalog.settings.delegationMaxResumableChainsHelp === "string", locale + " retention translations missing");
     i18n.addResourceBundle(locale, "translation", flatten(catalog));
     await i18n.changeLanguage(locale);
     render();
@@ -335,6 +337,8 @@ window.capacityProbe = async () => {
   render();
   click("Scheduling");
   check(writes.length === 0 && persisted.delegation === undefined, "reading capacity defaults wrote settings");
+  check([...document.querySelectorAll("button[aria-label]")].some(node =>
+    node.getAttribute("aria-label") === i18n.t("settings.delegationMaxResumableChainsHelp")), "retention explanation missing");
   for (const [key, range] of Object.entries(DELEGATION_LIMIT_RANGES)) {
     const label = i18n.t(labels[key]);
     const node = field(label);
@@ -350,27 +354,31 @@ window.capacityProbe = async () => {
     }
     input(label, DEFAULT_DELEGATION_LIMITS[key]);
   }
+  input(i18n.t(labels.maxResumableChainsPerAgent), 1);
+  check(!button("Save").disabled && field(i18n.t(labels.maxResumableChainsPerAgent)).getAttribute("aria-invalid") === "false", "minimum retention limit rejected");
   input(i18n.t(labels.maxDefinitions), 24);
   input(i18n.t(labels.maxConcurrent), 12);
+  input(i18n.t(labels.maxResumableChainsPerAgent), 7);
   input(description("legacy"), "Keep model guidance");
   input(waitLabel, 17);
   click("Save");
   await saved();
-  equals(persisted.delegation.limits, { maxDefinitions: 24, maxConcurrent: 12 }, "capacity not persisted");
+  equals(persisted.delegation.limits, { maxDefinitions: 24, maxConcurrent: 12, maxResumableChainsPerAgent: 7 }, "capacity not persisted");
   render();
   click("Scheduling");
   equals(values(), persisted.delegation.limits, "capacity lost on reopen");
   input(i18n.t(labels.maxDefinitions), 32);
   input(i18n.t(labels.maxConcurrent), 20);
+  input(i18n.t(labels.maxResumableChainsPerAgent), 100);
   failNext = true;
   const before = JSON.stringify(persisted);
   click("Save");
   await waitFor(() => document.querySelector('[role="alert"]')?.textContent.includes("fixture disk unavailable"), "capacity failure hidden");
-  equals(values(), { maxDefinitions: 32, maxConcurrent: 20 }, "failed save lost capacity draft");
+  equals(values(), { maxDefinitions: 32, maxConcurrent: 20, maxResumableChainsPerAgent: 100 }, "failed save lost capacity draft");
   check(JSON.stringify(persisted) === before, "failed save altered stored capacity");
   click("Save");
   await saved();
-  equals(persisted.delegation.limits, { maxDefinitions: 32, maxConcurrent: 20 }, "retry lost capacity draft");
+  equals(persisted.delegation.limits, { maxDefinitions: 32, maxConcurrent: 20, maxResumableChainsPerAgent: 100 }, "retry lost capacity draft");
   click(i18n.t("settings.delegationLimitsReset"));
   equals(values(), DEFAULT_DELEGATION_LIMITS, "capacity reset failed");
   check(field(description("legacy")).value === "Keep model guidance" && field(waitLabel).value === "17", "capacity reset overwrote other settings");

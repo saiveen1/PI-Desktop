@@ -5107,7 +5107,12 @@ renderer's durable transcript reads. No real model or provider is contacted.
   Inspect the topbar and task page, both inside and outside the loaded transcript
   window. Open the refused request details and exercise available controls while
   recording Host calls; repeat with a real runtime failure and an older Host.
-- **Expected:** Each role retains its two most recent settled resumable chains;
+- **Configured limit:** In a fresh isolated session save a limit of three, then
+  settle three distinct chains for the same role. List all three and resume the
+  oldest by ID. Lower the limit to one; after policy refresh only the most recent
+  settled chain per role remains eligible. Raising the setting alone must not
+  launch a child or replay finished work.
+- **Expected:** By default each role retains its two most recent settled resumable chains;
   running chains do not consume those slots. Old reports remain readable without
   implying resumability. Known unavailable and genuinely unknown IDs are distinct;
   neither refusal automatically redispatches work. The four refusals are separate

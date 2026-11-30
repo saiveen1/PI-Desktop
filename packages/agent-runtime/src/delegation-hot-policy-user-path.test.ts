@@ -52,7 +52,7 @@ beforeEach(() => { transport.mockReset(); });
 
 function fixture(options: { parent: (index: number) => ReturnType<typeof reply>; oldRead?: boolean;
   roleLevel?: "off" | "omit"; parentLevel?: "off" | "high";
-  history?: UiMessage[]; sessionId?: string;
+  history?: UiMessage[]; sessionId?: string; initialSettings?: DelegationSettings;
   authorize?: (request: DelegationApprovalRequest) => Promise<DelegationApprovalDecision>; selectionMode?: "task-fit" } ) {
   const events: AgentEventEnvelope[] = [];
   const parentRequests: string[] = [];
@@ -63,7 +63,7 @@ function fixture(options: { parent: (index: number) => ReturnType<typeof reply>;
   const read = deferred<unknown>();
   const newStarted = deferred<void>();
   const afterSecondTask = deferred<void>();
-  let snapshot: DelegationPolicySnapshot = { settings: policy(), modelKeys: ["fixture/old", "fixture/new"], revision: "initial", selectionMode: options.selectionMode };
+  let snapshot: DelegationPolicySnapshot = { settings: options.initialSettings ?? policy(), modelKeys: ["fixture/old", "fixture/new"], revision: "initial", selectionMode: options.selectionMode };
   let oldRequests = 0;
   transport.mockImplementation((model, context) => {
     if (model.id === "parent") {
@@ -83,7 +83,7 @@ function fixture(options: { parent: (index: number) => ReturnType<typeof reply>;
     commandShell: { id: "bash" as const, label: "Bash", dialect: "posix" as const, available: true, isDefault: true },
     subagents: [{ name: "worker", description: "Independent check", tools: ["Read"], prompt: "Check fixture.", source: "user" as const, thinkingLevel: options.roleLevel }],
     subagentProviders: { "fixture/old": provider("old"), "fixture/new": provider("new") },
-    subagentModelKeys: ["fixture/old", "fixture/new"], delegationSettings: policy(), delegationAuthorization: true,
+    subagentModelKeys: ["fixture/old", "fixture/new"], delegationSettings: snapshot.settings, delegationAuthorization: true,
   };
   const runtime = new DesktopAgentRuntime({ ...config,
     host: { call: async <T>(method: string, params?: unknown): Promise<T> => {
@@ -127,6 +127,37 @@ function details(events: AgentEventEnvelope[]) {
 }
 
 describe("hot delegation policy through the real parent and child agent loops", () => {
+  it("hydrates three settled chains and applies a reduced retention limit without a restart", async () => {
+    const ids = ["first", "second", "third"];
+    const history: UiMessage[] = ids.map((id, i) => ({
+      id, role: "tool", toolName: "Task", toolCallId: `task-${id}`, content: "", createdAt: new Date(1000 * (i + 1)).toISOString(),
+      toolArgs: { agent: "worker", task: "Prior check." }, toolStatus: "success",
+      toolResult: { details: { delegationId: id, agent: "worker", status: "completed" } },
+    }));
+    const settings = (limit: number) => ({ ...policy(), limits: { maxResumableChainsPerAgent: limit } });
+    history.push({ id: "prior-finding", role: "assistant", parentToolCallId: "task-first", agentName: "worker",
+      content: "Verified the original scope.", createdAt: new Date(1001).toISOString() });
+    let actions = [call("TaskList", {})];
+    const f = fixture({ history, initialSettings: settings(3), parent: () => immediate(actions.shift() ?? text("Done.")) });
+    try {
+      await f.prompt();
+      const listed = f.events.flatMap(({ event }) => event.type === "tool_end" && isRecord(event.result) && isRecord(event.result.details)
+        && Array.isArray(event.result.details.resumable) ? event.result.details.resumable.filter(isRecord) : []);
+      expect(listed.map(row => row.delegationId)).toEqual(["third", "second", "first"]);
+      expect(f.parentRequests[0]).toContain("3 settled chains per agent");
+      actions = [task({ resume: "first" }), call("TaskWait", {})];
+      await f.prompt();
+      expect(details(f.events)).toContainEqual(expect.objectContaining({ resumedFrom: "first" }));
+      const child = transport.mock.calls.find(([model]) => model.id !== "parent");
+      expect(JSON.stringify(child?.[1])).toContain("Verified the original scope.");
+      await f.save(settings(1));
+      actions = [task({ resume: "second" })];
+      await f.prompt();
+      expect(details(f.events)).toContainEqual(expect.objectContaining({ code: "DELEGATION_RESUME_NOT_RETAINED", error: expect.stringContaining("At most 1 settled") }));
+      expect(f.childRequests).toHaveLength(1);
+    } finally { await f.close(); }
+  });
+
   it("distinguishes retired chains from unknown resume ids without executing a delegate", async () => {
     const ids = ["old-a", "old-b", "old-c", "old-stopped", "recent-a", "recent-b"];
     const history: UiMessage[] = ids.map((id, i) => ({

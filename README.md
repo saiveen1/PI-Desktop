@@ -125,8 +125,8 @@ This edition strengthens the existing framework rather than replacing it.
   Runtime observations distinguish quiet tools, model waiting and no new evidence
   without imposing a hidden kill deadline or mandatory model progress reports.
   In local Agent sessions, send instructions to a running child or explicitly
-  resume an eligible settled task. Per role, the most recent two settled chains
-  remain resumable; running chains do not count against that limit. Older reports
+  resume an eligible settled task. In **Subagents → Scheduling**, choose how many
+  settled chains to keep resumable per role (1–100, default 2). Running chains do not count. Older reports
   can remain readable even when their chains can no longer be resumed. A known
   unavailable chain is distinguished from an unknown ID; neither is automatically
   redispatched. Resumes retain recorded model, selection rationale and requested

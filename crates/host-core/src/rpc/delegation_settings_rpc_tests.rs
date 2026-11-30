@@ -149,6 +149,21 @@ async fn delegation_settings_roundtrips_and_omitted_patch_preserves_policy() {
         legacy.get("delegation").is_none(),
         "absence must remain legacy"
     );
+    let mut legacy_partial = policy();
+    legacy_partial["limits"] = json!({"maxConcurrent": 12});
+    handle_request(
+        state.clone(),
+        "settings.set",
+        json!({"delegation": legacy_partial}),
+        tx.clone(),
+    )
+    .await
+    .unwrap();
+    let saved_legacy = handle_request(state.clone(), "settings.get", json!({}), tx.clone())
+        .await
+        .unwrap();
+    assert_eq!(saved_legacy["delegation"], legacy_partial);
+
     handle_request(
         state.clone(),
         "settings.set",

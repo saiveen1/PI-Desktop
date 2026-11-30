@@ -1,28 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DELEGATION_LIMITS, DELEGATION_LIMIT_RANGES, isDelegationLimits, resolveDelegationLimits } from "./delegation-limits.js";
+import { DEFAULT_DELEGATION_LIMITS, DELEGATION_LIMIT_RANGES, isDelegationLimits, resolveDelegationLimits, type DelegationLimits } from "./delegation-limits.js";
 import { isDelegationSettings, legacyDelegationSettings } from "./delegation-policy.js";
-import { mergeSubagentDefinitions, type SubagentDefinition } from "./subagent-definition.js";
+import { MAX_RESUMABLE_CHAINS_PER_AGENT, mergeSubagentDefinitions, type SubagentDefinition } from "./subagent-definition.js";
 
 describe("delegation capacity limits", () => {
   it("preserves legacy defaults without rewriting saved settings", () => {
     const settings = legacyDelegationSettings([]);
     expect(isDelegationSettings(settings)).toBe(true);
     expect(settings).not.toHaveProperty("limits");
-    expect(resolveDelegationLimits(settings.limits)).toEqual({ maxDefinitions: 16, maxConcurrent: 10 });
-    expect(resolveDelegationLimits({ maxConcurrent: 12 })).toEqual({ maxDefinitions: 16, maxConcurrent: 12 });
-    expect(resolveDelegationLimits({ maxDefinitions: 24 })).toEqual({ maxDefinitions: 24, maxConcurrent: 10 });
+    expect(resolveDelegationLimits(settings.limits)).toEqual({ maxDefinitions: 16, maxConcurrent: 10, maxResumableChainsPerAgent: 2 });
+    const legacyLimits: DelegationLimits = { maxDefinitions: 24, maxConcurrent: 12 };
+    expect(isDelegationSettings({ ...settings, limits: legacyLimits })).toBe(true);
+    expect(resolveDelegationLimits(legacyLimits)).toEqual({ ...legacyLimits, maxResumableChainsPerAgent: 2 });
+    expect(legacyLimits).not.toHaveProperty("maxResumableChainsPerAgent");
+    expect(resolveDelegationLimits({ maxConcurrent: 12 })).toEqual({ maxDefinitions: 16, maxConcurrent: 12, maxResumableChainsPerAgent: 2 });
+    expect(resolveDelegationLimits({ maxDefinitions: 24 })).toEqual({ maxDefinitions: 24, maxConcurrent: 10, maxResumableChainsPerAgent: 2 });
+    const legacyDefault: 2 = MAX_RESUMABLE_CHAINS_PER_AGENT;
+    expect(legacyDefault).toBe(DEFAULT_DELEGATION_LIMITS.maxResumableChainsPerAgent);
   });
 
   it("resolves a detached immutable value", () => {
-    const input = { maxDefinitions: 32, maxConcurrent: 12 };
+    const input = { maxDefinitions: 32, maxConcurrent: 12, maxResumableChainsPerAgent: 7 };
     const resolved = resolveDelegationLimits(input);
     input.maxConcurrent = 1;
-    expect(resolved).toEqual({ maxDefinitions: 32, maxConcurrent: 12 });
+    input.maxResumableChainsPerAgent = 100;
+    expect(resolved).toEqual({ maxDefinitions: 32, maxConcurrent: 12, maxResumableChainsPerAgent: 7 });
     expect(Object.isFrozen(resolved)).toBe(true);
     expect(Object.isFrozen(DEFAULT_DELEGATION_LIMITS)).toBe(true);
   });
 
   it("validates both settings and resolver boundaries without clamping", () => {
+    expect(DELEGATION_LIMIT_RANGES.maxResumableChainsPerAgent).toEqual({ min: 1, max: 100 });
     const invalid: unknown[] = [null, [], true, 1, "10", { typo: 1 }];
     for (const [key, { min, max }] of Object.entries(DELEGATION_LIMIT_RANGES)) {
       for (const number of [min, max]) {
@@ -36,7 +44,7 @@ describe("delegation capacity limits", () => {
     for (const limits of invalid) {
       expect(isDelegationLimits(limits)).toBe(false);
       expect(isDelegationSettings({ ...legacyDelegationSettings([]), limits })).toBe(false);
-      expect(() => resolveDelegationLimits(limits as Partial<typeof DEFAULT_DELEGATION_LIMITS>)).toThrow("Invalid subagent limits");
+      expect(() => resolveDelegationLimits(limits as Partial<DelegationLimits>)).toThrow("Invalid subagent limits");
     }
   });
 

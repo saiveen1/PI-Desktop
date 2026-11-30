@@ -45,7 +45,7 @@ no prompt-level resumable state remains.
   keeps one cache lineage until something the user changed does.
 - The parent pays for a `TaskList` call only when it needs ids, and a blind resume
   still gets them back in its error; the listing grows with chain count
-  (`MAX_RESUMABLE_CHAINS_PER_AGENT`), not with the conversation.
+  (bounded by the configured `maxResumableChainsPerAgent` per role), not with the conversation.
 - This fixes one source of prefix churn only: `TOOL_ACTIVATION_SECTION` and the
   context-budget reminder still append system messages mid-turn, and ADR 0279 §9
   is superseded by decision 2 while its other decisions stand.

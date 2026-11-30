@@ -1556,7 +1556,8 @@ Execution requires an agent-level mode or stage:
   completed/stopped tasks free slots, and later Tasks can keep being created.
 
   The optional `limits` object extends the existing version-1 settings JSON.
-  Missing fields keep 16/10 without rewriting old settings or changing the
+  Missing fields keep 16 definitions, 10 concurrent tasks and 2 settled chains
+  per role without rewriting old settings or changing the
   database schema. Renderer/shared and Host validate integers and reject null,
   unknown keys and out-of-range values. The live policy snapshot carries limits;
   Task rechecks concurrency after model authorization. Lowering the saved cap
@@ -1902,9 +1903,11 @@ resumable; a resumed run is always a new `SubagentRun` seeded from the retained
 transcript and validated checkpoint and receives a fresh work budget. Cumulative
 read volume is telemetry, not a resume veto: the existing seed/context budget
 trims old call/result pairs together to fit the selected model. The registry keeps at most
-`MAX_RESUMABLE_CHAINS_PER_AGENT` (2) reusable chains per definition name and
-evicts least-recently-active ones whenever a delegation settles; a chain that is
-still working is never evicted, so the bound counts reusable chains and a live
+`delegation.limits.maxResumableChainsPerAgent` reusable chains per definition
+name (integer 1–100, default 2 when absent). Registry hydration, policy refresh
+and child settlement enforce the limit, evicting the least recently active
+settled chains first. Raising the limit does not itself reload evicted chains.
+A working chain is never evicted and does not count against the limit; a live
 chain may sit above it until it settles. `TaskList.details.resumable` lists current
 candidates (latest ID per chain); historical Task results alone do not. A
 retained chain still accepts its earlier IDs and must pass normal admission.

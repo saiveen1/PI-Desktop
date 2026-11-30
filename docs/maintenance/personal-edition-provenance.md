@@ -153,6 +153,11 @@ controls while lookahead is loading or has become obsolete. Coverage is in
 `crates/host-core/src/delegation_history_tests.rs`, and
 `apps/desktop/test/subagent-history.test.mjs`.
 
+The fixed two-chain cap originates in `9ee0ce476f`; upstream `4ee10a82c`
+still defines `MAX_RESUMABLE_CHAINS_PER_AGENT = 2`. This edition makes that
+per-role cap configurable through Scheduling; it does not originate the
+underlying transcript-backed resume mechanism.
+
 ## Local harness and delegation increments
 
 Compared with locally recorded upstream `047c4eab1`, the personal runtime adds

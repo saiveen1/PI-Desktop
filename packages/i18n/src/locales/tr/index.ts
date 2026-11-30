@@ -1184,6 +1184,8 @@ export const tr = {
     delegationMaxDefinitionsHelp: "Yerleşik roller dahil, konuşma başına yüklenen benzersiz rol sayısıdır; toplam görev sınırı değildir. Sonraki çalışma zamanı başlangıcında uygulanır. Büyük kataloglar daha fazla istem belirteci kullanır.",
     delegationMaxConcurrent: "Konuşma başına eşzamanlı alt ajan",
     delegationMaxConcurrentHelp: "Her konuşmadaki sonraki Task başlangıçlarına uygulanır. Düşürmek etkin görevleri durdurmaz. Yüksek değerler API kullanımını ve kaynak yükünü artırır.",
+    delegationMaxResumableChains: "Rol başına devam ettirilebilir zincir",
+    delegationMaxResumableChainsHelp: "Her konuşmada rol başına saklanan tamamlanmış, devam ettirilebilir zincirlerin üst sınırı. Etkin zincirler sayılmaz; eşzamanlılık sınırından ayrıdır.",
     delegationLimitsRange: "{{min}}–{{max}}; varsayılan {{default}}",
     delegationLimitsReset: "Kapasite varsayılanlarını geri yükle",
     delegationRunTitle: "Yürütme ve kurtarma",

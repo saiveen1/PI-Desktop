@@ -1175,6 +1175,8 @@ export const de = {
     delegationMaxDefinitionsHelp: "Maximale Anzahl eindeutiger Rollen pro Unterhaltung, einschließlich integrierter Rollen; kein kumulatives Aufgabenlimit. Gilt beim nächsten Laufzeitstart. Größere Kataloge benötigen mehr Prompt-Tokens.",
     delegationMaxConcurrent: "Gleichzeitige Unteragenten pro Unterhaltung",
     delegationMaxConcurrentHelp: "Gilt für spätere Task-Starts in jeder Unterhaltung. Eine Senkung stoppt keine laufenden Aufgaben. Höhere Werte erhöhen API-Nutzung und Ressourcenbedarf.",
+    delegationMaxResumableChains: "Fortsetzbare Ketten pro Rolle",
+    delegationMaxResumableChainsHelp: "Maximal aufbewahrte abgeschlossene fortsetzbare Ketten pro Rolle und Unterhaltung. Aktive Ketten zählen nicht; dies ist unabhängig vom Parallelitätslimit.",
     delegationLimitsRange: "{{min}}–{{max}}; Standard {{default}}",
     delegationLimitsReset: "Kapazitätsstandard wiederherstellen",
     delegationRunTitle: "Ausführung und Wiederherstellung",

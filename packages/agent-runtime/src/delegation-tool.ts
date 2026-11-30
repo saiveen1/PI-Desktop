@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { THINKING_LEVELS, MAX_RESUMABLE_CHAINS_PER_AGENT, DELEGATION_CONTEXT_WINDOW_MAX, describeDelegationRunPolicy, resolveDelegationLimits, resolveDelegationRunPolicy, subagentToolsLabel, type DelegationSettings, type SubagentDefinition } from "@pi-desktop/shared";
+import { THINKING_LEVELS, DELEGATION_CONTEXT_WINDOW_MAX, describeDelegationRunPolicy, resolveDelegationLimits, resolveDelegationRunPolicy, subagentToolsLabel, type DelegationSettings, type SubagentDefinition } from "@pi-desktop/shared";
 
 /** Stable tool metadata is supplied on every request, including after compaction. */
 export function subagentTaskDeclaration(options: {
@@ -11,6 +11,7 @@ export function subagentTaskDeclaration(options: {
   selectionMode?: "task-fit";
 }) {
   const { definitions, settings } = options;
+  const { maxConcurrent, maxResumableChainsPerAgent } = resolveDelegationLimits(settings?.limits);
   const catalog = definitions.map((definition) => {
     return `- ${definition.name} (tools: ${subagentToolsLabel(definition)}): ${definition.description}`;
   }).join("\n");
@@ -19,7 +20,7 @@ export function subagentTaskDeclaration(options: {
     label: "Task",
     description: [
       describeDelegationRunPolicy(resolveDelegationRunPolicy(settings?.runPolicy)),
-      `At most ${resolveDelegationLimits(settings?.limits).maxConcurrent} subagents may run concurrently in this session; wait or stop existing tasks before starting more.`,
+      `At most ${maxConcurrent} subagents may run concurrently in this session; wait or stop existing tasks before starting more.`,
       "Start one subagent in the background and return immediately; you keep working while it runs, then converge with TaskWait when you need its report.\n\nPrefer doing the work yourself. Only delegate when it saves significant context or enables genuine parallelism — not for tasks you can finish in a few tool calls.",
       "Use it only when the work is genuinely separable and substantial: parallel exploration of independent directions that each need many tool calls (one Task per direction in the same assistant message), a large multi-file implementation with a complete spec (fixer), an adversarial read-only review of a non-trivial change you already finished (code-reviewer), or a wide search whose raw output would fill this context (explorer, test-runner). A single file lookup or a small edit does not warrant delegation.",
       "Do not delegate what you can finish in a couple of tool calls, and do not delegate anything that needs the user — a subagent cannot ask a question or propose a plan on your behalf.",
@@ -30,7 +31,7 @@ export function subagentTaskDeclaration(options: {
       "The delegate cannot see this conversation. For an explicitly named expert, use that exact role and copy its contiguous user-authored request verbatim into userRequest (required for @expert). Keep your own paths, assumptions and reporting instructions in task. Never invent a quote or substitute another role.",
       "Use scope.write on a new task to narrow writes to workspace paths; [] forbids all writes. Tools that cannot enforce the scope are withheld. A resume keeps the original scope. Use TaskSend to correct a running delegate or TaskWait to read its report.",
       "To run delegates concurrently, emit several Task calls in one assistant message. A message that mixes Task with any other tool runs one call at a time. You may keep working or talk to the user while they run; the runtime delivers their reports when they finish. Call TaskStop only to cancel.",
-      `To continue the same work, use TaskList's resumable entries to match the agent and objective, then pass its delegationId as \`resume\`. At most ${MAX_RESUMABLE_CHAINS_PER_AGENT} settled chains per agent are retained; an old Task result is not proof of current resumability. Omit \`model\` when resuming; repeating the exact retained provider/model key is tolerated but never changes selection or authorization.`,
+      `To continue the same work, use TaskList's resumable entries to match the agent and objective, then pass its delegationId as \`resume\`. At most ${maxResumableChainsPerAgent} settled ${maxResumableChainsPerAgent === 1 ? "chain" : "chains"} per agent can be retained; an old Task result is not proof of current resumability. Omit \`model\` when resuming; repeating the exact retained provider/model key is tolerated but never changes selection or authorization.`,
       "Stopped, aborted, interrupted and budget-exhausted delegates may be explicitly resumed while retained. Read the previous report before deciding to continue. If the intended chain is unavailable, use its findings rather than starting a replacement or repeating completed work.",
       "When the parent has skills, delegates receive Skill and the skill catalog by default, restricted by each role's skills selection. An empty effective selection provides neither. This does not grant other plugin or MCP tools; those still require tools: inherit.",
       `Available subagents:\n${catalog}`,

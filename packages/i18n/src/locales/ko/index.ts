@@ -1184,6 +1184,8 @@ export const ko = {
     delegationMaxDefinitionsHelp: "내장 역할을 포함해 대화별로 불러오는 고유 역할 수입니다. 누적 작업 수 제한이 아닙니다. 다음 런타임 시작 시 적용됩니다. 카탈로그가 커지면 프롬프트 토큰 사용량이 늘어납니다.",
     delegationMaxConcurrent: "대화별 동시 하위 에이전트 수",
     delegationMaxConcurrentHelp: "각 대화에서 이후 시작하는 Task에 적용됩니다. 값을 낮춰도 실행 중인 작업은 중지되지 않습니다. 값을 높이면 API 사용량과 리소스 부하가 증가합니다.",
+    delegationMaxResumableChains: "역할별 재개 가능한 체인 수",
+    delegationMaxResumableChainsHelp: "각 대화에서 역할별로 보존할 종료된 재개 가능 체인의 최대 수입니다. 실행 중인 체인은 포함되지 않으며 동시 실행 제한과는 별개입니다.",
     delegationLimitsRange: "{{min}}–{{max}}; 기본값 {{default}}",
     delegationLimitsReset: "용량 기본값 복원",
     delegationRunTitle: "실행 및 복구",

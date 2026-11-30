@@ -119,7 +119,7 @@ export type DelegationSettings = {
   runPolicy?: Partial<DelegationRunPolicy>;
   /** Missing or inherit preserves the session's existing retry/fallback behavior. */
   failurePolicy?: DelegationFailurePolicy;
-  /** Catalog size at launch and live per-session Task admission cap. */
+  /** Catalog size at launch, live per-session admission cap, and settled chain retention per agent name. */
   limits?: Partial<DelegationLimits>;
 };
 

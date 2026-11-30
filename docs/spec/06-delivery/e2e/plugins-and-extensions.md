@@ -4092,7 +4092,7 @@ Load the actual bundled plugin in an isolated workspace. Create a file and Unico
   exact targets and collaboration spawn/send/Send now. Exercise generic plugin
   approval independently. In Scheduling, retain the existing 40-model sorted
   selector, keyboard editing, failed-save and responsive-layout checks.
-  Edit catalog/concurrency capacity above and below 16/10. Reject empty, zero,
+  Edit catalog/concurrency/resume-retention limits above and below 16/10/2. Reject empty, zero,
   fractional and over-range inputs; save/reopen, inject a failed save, retry and
   restore capacity defaults while retaining other policy drafts. Load more than
   16 user roles, then lower the cap and reload; repeat in another conversation.
@@ -4133,13 +4133,14 @@ Load the actual bundled plugin in an isolated workspace. Create a file and Unico
   be revived by list/ACK races. Generic plugin dialogs retain their behavior.
   Scheduling sorting remains a stable presentation projection; drafts/selection
   survive reorder/save failure and only one detail form is mounted.
-  Capacity defaults remain 16/10 without a write for old policies; both new
+  Capacity defaults remain 16/10/2 without a write for old policies; all three
   optional fields round-trip through Host settings and live policy snapshots.
   Catalog capacity is per loaded unique-role menu, never cumulative task count;
   dropped definitions are diagnosed, not deleted. Desktop launch and preview
   use the saved cap. Concurrency applies per session only to running Tasks;
   slot release permits more tasks. Live lowering does not abort active children.
-  Shared/Host validation agree on ranges (definitions 1–128, concurrency 1–64).
+  Shared/Host validation agree on ranges (definitions 1–128, concurrency 1–64,
+  settled resumable chains per role 1–100).
 - Traceability: [runtime §5f](../../03-runtime/02-agent-runtime.md#5f-subagent-delegation-d201-adr-0062-adr-0089),
   [core IPC §5.2c](../../03-runtime/01-ipc-protocol.md#52c-delegation-model-approval),
   [approval UX §9a](../../04-ux/03-permission-ux.md#9a-delegation-model-approval-center),
