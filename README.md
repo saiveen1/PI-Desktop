@@ -110,7 +110,13 @@ This edition strengthens the existing framework rather than replacing it.
   continuation guidance distinguishes completed work from pending or uncertain
   actions. Completed tasks do not regain old prompts. This reduces context loss,
   not a guarantee against all model repetition or duplicate external effects.
-  You can draft the next message during compaction. Send shows a cancellable waiting row above the input; failure keeps the text and attachments editable.
+  During compaction, Send moves the message and attachments into a per-session
+  waiting row and clears the editor; later drafts remain independent. Multiple
+  submissions wait in order, and cancelling a row does not stop compaction.
+  Only success releases them; failure or Stop retains editable, removable unsent
+  rows without automatic retry. After compaction, use Send now or edit and resubmit.
+  Locally dispatched slash commands stay in the editor until compaction ends;
+  template and unknown prompt aliases retain their normal prompt behavior.
 
 ### More controllable subagent collaboration
 

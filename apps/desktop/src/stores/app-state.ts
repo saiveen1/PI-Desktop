@@ -171,7 +171,6 @@ export type AppState = import("./slices/session-management-slice").SessionManage
   /** Run state per session id — sessions run independent agents. */
   runningSessions: Record<string, boolean>;
   composerCompactions: Record<string, import("./runtime/composer-compaction").ComposerCompaction>;
-  pendingCompactionSend?: { sessionId: string; label: string; revision: number; cancel(): void };
   /** Runtime-owned phase for explaining quiet intervals in active turns. */
   agentStatuses: Record<string, AgentStatus>;
   /** Latest in-memory result for each session, used by the active transcript. */
@@ -274,6 +273,7 @@ export type AppState = import("./slices/session-management-slice").SessionManage
     draft?: ComposerDraftSnapshot,
     sessionId?: string,
   ) => Promise<boolean>;
+  settleCompactionQueue: (sessionId: string, ok: boolean) => void;
   removeQueuedPrompt: (promptId: string) => void;
   /** Move one waiting row past its neighbour; promoted rows stay locked. */
   moveQueuedPrompt: (

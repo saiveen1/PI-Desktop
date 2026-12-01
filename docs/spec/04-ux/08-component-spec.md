@@ -3650,7 +3650,7 @@ reasoning-level control.
   control and submitted draft are unchanged, an error toast is shown, and Stop
   can be retried. Permission cards whose denial the Host already settled are
   removed; the rest stay pending.
-- During compaction, an explicit Send shows a draft preview and waiting status in the same list above the input, not a toast. This is not a Host queue entry: cancelling the row keeps the draft and does not stop compaction. Editing invalidates the preview; only an unchanged draft can send after success.
+- During compaction, submitting a prompt immediately transfers its text and attachments into a waiting queue row above the input and clears the editor. Subsequent typing or editing a new draft neither cancels the submitted row nor sends the new draft. Multiple submissions remain ordered and session-scoped; cancelling a row removes it without stopping compaction. Only successful compaction releases waiting rows. Failure or Stop retains them unsent, editable and removable, with `chat.compactionSendHeld`; there is no automatic retry. After compaction, explicitly Send now or edit and resubmit. Locally dispatchable slash commands remain unsent in the editor and show `chat.compactionCommandBlocked`; ordinary template and unknown prompt aliases retain prompt semantics.
 - Stop never clears queued prompts. Removing a row is explicit; the queue itself
   is Host-owned and durable (D386 / ADR 0213, ADR 0265), so a restart restores it
   in delivery order, held until the desktop attaches as the owner.

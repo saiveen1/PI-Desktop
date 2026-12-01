@@ -3933,7 +3933,7 @@ fixtures are test entry points, not evidence of a candidate pass.
 
 ## E2E-164: Context compaction preserves the active task boundary
 
-- Composer checkpoint: submit a draft with an image while compaction is paused. Confirm no turn, queue push or steering before success, including repeated Send and Alt+Enter. Send must show one cancellable preview in the composer's queue list, not a toast. Cancel the row and confirm the draft remains editable and compaction continues; submit again to restore the row. Success releases the unchanged draft once; failure or Stop leaves text and image editable without delivery. An edit while waiting must not be sent without another explicit Send.
+- Composer checkpoint: pause compaction and submit prompt A with an image. Confirm A and its attachment immediately move to a waiting row and the editor clears; no turn or steering is delivered before success. Type and edit B without submitting: A remains queued and B is not sent. Submit additional prompts and verify per-session isolation and submission order. Cancel a row and confirm it is removed without stopping compaction. On success, remaining rows release in order; B is sent only if explicitly submitted. In separate failure and Stop cases, verify rows remain unsent, editable and removable, with no automatic retry; after compaction, explicitly use Send now or edit and resubmit. During compaction, submit a locally dispatchable slash command and verify it stays unsent in the editor with the command-blocked message; ordinary template and unknown prompt aliases retain prompt semantics.
 
 - **Preconditions**: A provider fixture can complete multiple sequential tasks,
   trigger inline automatic compaction at 90% of `hardLimit` (before the hard

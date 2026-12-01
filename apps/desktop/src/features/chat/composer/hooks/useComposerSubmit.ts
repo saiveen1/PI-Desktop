@@ -88,21 +88,6 @@ export function useComposerSubmit({
     // the same promotion its own Send now button performs.
     const checkpoint = activeSessionId ? useAppStore.getState().composerCompactions?.[activeSessionId] : undefined;
     if (checkpoint && steering) return;
-    if (activeSessionId && checkpoint && serializedContent && !sendBlocked) {
-      const editor = draft.ref.current;
-      const revision = draft.draftRevision(draftKey);
-      let leftSession = false;
-      const unsubscribe = useAppStore.subscribe((state) => {
-        if (state.activeSessionId === activeSessionId) return;
-        leftSession = true;
-        if (state.pendingCompactionSend?.sessionId === activeSessionId) state.pendingCompactionSend.cancel();
-      });
-      if (!(await checkpoint.wait(serializedContent, revision).finally(unsubscribe))) return;
-      const state = useAppStore.getState();
-      if (leftSession || state.activeSessionId !== activeSessionId || state.composerCompactions[activeSessionId] ||
-          state.pendingPlans[activeSessionId]?.status === "pending" || draft.ref.current !== editor ||
-          draft.draftRevision(draftKey) !== revision) return;
-    }
     if (!serializedContent) {
       const waiting = steering && !sendBlocked ? nextSendableQueuedPrompt(queuedPrompts) : undefined;
       if (waiting) await sendQueuedNow(waiting.id);
@@ -146,6 +131,10 @@ export function useComposerSubmit({
         return;
       }
       if (dispatch.action === "dispatch") {
+        if (checkpoint || (activeSessionId && useAppStore.getState().composerCompactions?.[activeSessionId])) {
+          showToast(t("chat.compactionCommandBlocked"), { variant: "info" });
+          return;
+        }
         const command = dispatch.command;
         const commandBody = dispatch.body;
         const isModeCommand =

@@ -275,10 +275,10 @@ export function createEventsSlice({
             // A manual IPC still owns the Host reservation after this event.
             const ready = event.ok && !event.fallback;
             if (gate.owner === "event") gate.finish(ready);
-            else if (!ready) gate.cancel();
-          } else if (event.type === "agent_end" || event.type === "error") {
-            if (gate.owner === "event") gate.finish(false);
-            else gate.cancel();
+            else if (event.reason === "manual" && !ready) gate.cancel();
+          } else if (gate.owner === "event" && (event.type === "agent_end" || event.type === "error")) {
+            // A previous turn's terminal event is not the manual IPC's verdict.
+            gate.finish(false);
           }
         }
         if (event.type === "agent_start" || event.type === "turn_start" ||

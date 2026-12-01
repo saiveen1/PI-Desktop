@@ -6,6 +6,8 @@ export type QueuedPrompt = {
   content: string;
   draft: ComposerDraftSnapshot;
   createdAt: number;
+  /** Renderer-owned until compaction permits admission to the Host queue. */
+  compaction?: { phase: "waiting" | "ready" | "sending" | "held"; startGoal: boolean; selection: number };
   /**
    * Set once the row was promoted with Send now. Promoted rows form the head
    * of the queue in ascending priority (click) order; they start next and stay
@@ -52,7 +54,7 @@ export function removeQueuedPrompt(
 
 /** Optimistic rows the Host has not acknowledged yet. */
 export function isPendingQueuedPrompt(item: QueuedPrompt): boolean {
-  return item.id.startsWith("pending:");
+  return item.id.startsWith("pending:") || item.compaction?.phase === "sending";
 }
 
 /** A promoted row keeps its delivery order, but may still be canceled. */
@@ -120,6 +122,7 @@ export function reorderQueuedPrompt(
   const targetIndex = direction === "up" ? index - 1 : index + 1;
   const target = queue[targetIndex];
   if (!target || isPromotedQueuedPrompt(target)) return queues;
+  if (!!item.compaction !== !!target.compaction || target.compaction?.phase === "sending") return queues;
   const next = [...queue];
   next[index] = target;
   next[targetIndex] = item;

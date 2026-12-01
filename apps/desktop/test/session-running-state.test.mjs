@@ -203,76 +203,101 @@ test("manual compaction can publish activity after a completed turn", () => {
   assert.equal(h.indicator(), "selected");
 });
 
-for (const outcome of ["success", "failure", "edited", "switched", "dismissed", "resubmitted", "stop", "fallback", "runtime lost"]) {
+for (const outcome of ["success", "failure", "reorder", "switched", "previous turn ended", "remove", "edit", "stop", "fallback", "runtime lost", "admission rejected"]) {
   test(`composer during manual compaction: ${outcome}`, async () => {
     const h = harness();
     h.status(false);
+    const state = h.useAppStore.getState;
     const completion = Promise.withResolvers();
-    h.api.compact = () => completion.promise;
-    const compact = h.useAppStore.getState().compactContext();
-    const image = { kind: "image", name: "image.png", path: "/image.png", sessionId: "running" };
-    const snapshot = { text: "check this", fileReferences: [image] };
-    let revision = 1;
     const calls = [];
-    const composer = h.useComposerSubmit({
-      value: snapshot.text, draftKey: "running", activeSessionId: "running", activeFileReferences: [image],
-      modelReady: true, sendBlocked: false, localCommandsAllowed: false,
-      invalidateComposerTransforms() {}, t: (key) => key, showToast: assert.fail, queuedPrompts: [],
-      sendPrompt: async (_content, draft, sessionId) => { calls.push([sessionId, draft]); return true; },
-      steerPrompt: assert.fail, sendQueuedNow: assert.fail,
-      draft: { ref: { current: null }, draftRevision: () => revision, draftSnapshot: () => snapshot,
-        clearDraftForKey: () => calls.push("clear"), restoreDraftForKey: assert.fail },
-    });
-    await composer.submit(true);
-    const first = composer.submit();
-    let last = composer.submit();
-    const pending = h.useAppStore.getState().pendingCompactionSend;
-    assert.match(pending.label, /check this/);
-    if (outcome === "dismissed" || outcome === "resubmitted") {
-      pending.cancel();
-      assert.equal(h.useAppStore.getState().pendingCompactionSend, undefined);
-      if (outcome === "resubmitted") {
-        last = composer.submit();
-        pending.cancel(); // A stale row must not cancel the replacement.
-      }
+    h.api.compact = () => completion.promise;
+    h.api.queuePrompt = async (req) => {
+      calls.push(req);
+      if (outcome === "admission rejected") throw new Error("busy");
+      return { ...req, id: `host-${calls.length}` };
+    };
+    h.api.listQueuedPrompts = async () => ({ entries: [] });
+    const compact = state().compactContext();
+    const image = { kind: "image", name: "image.png", path: "/image.png" };
+    const snapshot = { text: "A", fileReferences: [image] };
+    assert.equal(await state().sendPrompt("A", snapshot, "running"), true);
+    const rows = () => state().queuedPrompts.running ?? [];
+    await state().refreshQueuedPrompts("running");
+    assert.deepEqual(calls, [], "compaction must hold host admission");
+    assert.deepEqual(rows()[0].draft, snapshot);
+    const id = rows()[0].id;
+    if (outcome === "remove") await state().removeQueuedPrompt(id);
+    if (outcome === "edit") {
+      state().editQueuedPrompt(id);
+      assert.deepEqual(state().composerPrefill, { ...snapshot, sessionId: "running" });
     }
-    h.emit({ type: "compaction_start", reason: "manual" });
-    h.emit({ type: "compaction_end", reason: "manual", ok: true,
-      ...(outcome === "fallback" ? { fallback: "retained_tail" } : {}) });
-    await first;
-    assert.deepEqual(calls, [], "the runtime event alone cannot release the Host reservation");
-    if (outcome === "edited") revision++;
-    if (outcome === "switched") {
-      h.useAppStore.setState({ activeSessionId: "other" });
-      h.useAppStore.setState({ activeSessionId: "running" });
+    if (outcome === "reorder") {
+      await state().sendPrompt("C");
+      await state().moveQueuedPrompt(id, "down");
+      assert.deepEqual(rows().map(row => row.content), ["C", "A"]);
     }
+    if (outcome === "switched") h.useAppStore.setState({ activeSessionId: "idle" });
     if (outcome === "stop") {
       h.api.abort = async () => ({ ok: true });
-      await h.useAppStore.getState().abort();
+      await state().abort();
     }
-    if (outcome === "runtime lost") h.useAppStore.getState().handleRuntimeUnavailable();
+    if (outcome === "runtime lost") state().handleRuntimeUnavailable();
+    h.emit({ type: "compaction_end", reason: "manual", ok: true,
+      ...(outcome === "fallback" ? { fallback: "retained_tail" } : {}) });
+    if (outcome === "previous turn ended") h.emit({ type: "agent_end", messageIds: [] }, { turnId: "previous" });
+    assert.deepEqual(calls, [], "event alone cannot release a manual IPC reservation");
     if (outcome === "failure") completion.reject(new Error("failed"));
     else completion.resolve({ accepted: true });
-    await Promise.all([compact, last]);
-    assert.deepEqual(calls, ["success", "resubmitted"].includes(outcome) ? ["clear", ["running", snapshot]] : []);
-    assert.equal(h.useAppStore.getState().pendingCompactionSend, undefined);
-    assert.deepEqual(h.useAppStore.getState().composerCompactions, {});
+    await compact;
+    await new Promise(resolve => setImmediate(resolve));
+    const held = ["failure", "stop", "fallback", "runtime lost", "admission rejected"].includes(outcome);
+    assert.deepEqual(rows().map(row => row.draft), held ? [snapshot] : []);
+    assert.deepEqual(calls.map(req => req.content), outcome === "reorder" ? ["C", "A"] :
+      ["success", "switched", "previous turn ended", "admission rejected"].includes(outcome) ? ["A"] : []);
+    if (outcome === "failure") await state().sendQueuedNow(id);
+    for (const req of calls.filter(req => req.content === "A")) {
+      assert.equal(req.sessionId, "running");
+      assert.deepEqual(req.attachments, [image]);
+    }
+    if (outcome === "failure") assert.equal(calls.length, 1);
+    assert.deepEqual(state().composerCompactions, {});
   });
 }
 
-test("automatic compaction ignores child and stale completions and never releases a failed checkpoint", async () => {
-  const h = harness();
+test("automatic compaction ignores stale completions and releases only its own successful checkpoint", async () => {
   for (const ok of [false, true]) {
+    const h = harness();
+    const calls = [];
+    h.api.queuePrompt = async (req) => { calls.push(req.content); return { id: "host-a" }; };
     h.emit({ type: "compaction_start", reason: "threshold" });
-    const gate = h.useAppStore.getState().composerCompactions.running;
-    const waiting = gate.wait("follow-up", 1);
+    await h.useAppStore.getState().sendPrompt("A");
     const end = { type: "compaction_end", reason: "threshold", ok };
     h.emit(end, { parentToolCallId: "child" });
     h.emit(end, { turnId: "previous" });
-    assert.equal(h.useAppStore.getState().composerCompactions.running, gate);
+    assert.deepEqual(calls, []);
     h.emit(end);
-    assert.equal(await waiting, ok);
+    h.emit(end);
+    assert.deepEqual(calls, ok ? ["A"] : []);
   }
+});
+
+test("compacting composer leaves a local slash command in the editor instead of queueing it", async () => {
+  const h = harness();
+  h.emit({ type: "compaction_start", reason: "threshold" });
+  h.api.composerCommands = async () => ({ commands: [
+    { name: "compact", title: "Compact", kind: "builtin", id: "builtin.agent.compact" },
+  ] });
+  const notices = [];
+  const composer = h.useComposerSubmit({
+    value: "/compact", draftKey: "running", activeSessionId: "running", activeFileReferences: [],
+    modelReady: true, sendBlocked: false, invalidateComposerTransforms() {},
+    t: key => key, showToast: key => notices.push(key), queuedPrompts: [],
+    sendPrompt: assert.fail, steerPrompt: assert.fail, sendQueuedNow: assert.fail,
+    draft: { ref: { current: null }, draftRevision: () => 1, draftSnapshot: text => ({ text, fileReferences: [] }),
+      clearDraftForKey: assert.fail, restoreDraftForKey: assert.fail },
+  });
+  await composer.submit();
+  assert.deepEqual(notices, ["chat.compactionCommandBlocked"]);
 });
 
 test("an idle runtime does not clear an approved plan's queued execution", () => {

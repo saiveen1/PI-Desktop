@@ -35,6 +35,7 @@ import {
   type SubmittedComposerDraft,
 } from "../runtime/session-runtime";
 import type { StoreAccess } from "./types";
+import { createCompactionQueue } from "../runtime/compaction-queue";
 
 type PromptAttachmentConverter = (
   references: ComposerDraftSnapshot["fileReferences"],
@@ -68,6 +69,7 @@ export function createQueueSlice({
 }: QueueSliceDependencies): Pick<
   AppState,
   | "enqueuePrompt"
+  | "settleCompactionQueue"
   | "removeQueuedPrompt"
   | "moveQueuedPrompt"
   | "editQueuedPrompt"
@@ -123,7 +125,7 @@ export function createQueueSlice({
   ): void {
     set((state) => {
       const current = state.queuedPrompts[sessionId] ?? [];
-      const pending = current.filter(isPendingQueuedPrompt);
+      const pending = current.filter(item => item.compaction || isPendingQueuedPrompt(item));
       const mirrored = entries.map((entry) => toQueuedPrompt(entry));
       for (const item of current) {
         if (
@@ -139,6 +141,10 @@ export function createQueueSlice({
       else next[sessionId] = merged;
       return { queuedPrompts: next };
     });
+  }
+
+  function removeLocalRow(sessionId: string, id: string) {
+    set((state) => ({ queuedPrompts: removeQueuedPrompt(state.queuedPrompts, sessionId, id) }));
   }
 
   /** Only acknowledged rows have a Host id that can actually be removed. */
@@ -157,7 +163,31 @@ export function createQueueSlice({
     });
   }
 
+  async function pushToHost(item: QueuedPrompt, startGoal: boolean, selection: number) {
+    const { sessionId, content, draft } = item;
+    try {
+      const attachments = promptAttachmentsFromDraft(draft.fileReferences);
+      const entry = await api.queuePrompt({
+        sessionId, content, startGoal,
+        ...(item.compaction ? { idempotencyKey: item.id } : {}),
+        ...(attachments.length ? { attachments } : {}),
+      });
+      get().raiseSession(sessionId);
+      queuedDrafts.set(entry.id, draft);
+      removeLocalRow(sessionId, item.id);
+      void get().refreshQueuedPrompts(sessionId);
+      if (startGoal) resetAcceptedGoalInput(sessionId, selection);
+      return true;
+    } catch (error) {
+      if (!item.compaction) removeLocalRow(sessionId, item.id);
+      get().showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+      return false;
+    }
+  }
+
+  const compactionQueue = createCompactionQueue({ get, set }, pushToHost);
   return {
+    settleCompactionQueue: compactionQueue.settle,
     enqueuePrompt: async (content, draft, requestedSessionId) => {
       const sessionId = requestedSessionId ?? get().activeSessionId;
       if (!sessionId) return false;
@@ -172,8 +202,10 @@ export function createQueueSlice({
             })),
           }
         : { text: content, fileReferences: [] };
+      const deferred = !!get().composerCompactions?.[sessionId];
       const item: QueuedPrompt = {
-        id: `pending:${crypto.randomUUID()}`,
+        id: `${deferred ? "compaction" : "pending"}:${crypto.randomUUID()}`,
+        ...(deferred ? { compaction: { phase: "waiting" as const, startGoal, selection } } : {}),
         sessionId,
         content,
         draft: queuedDraft,
@@ -182,42 +214,7 @@ export function createQueueSlice({
       set((state) => ({
         queuedPrompts: enqueueQueuedPrompt(state.queuedPrompts, item),
       }));
-      const attachments = promptAttachmentsFromDraft(queuedDraft.fileReferences);
-      return api
-        .queuePrompt({
-          sessionId,
-          content,
-          startGoal,
-          ...(attachments.length ? { attachments } : {}),
-        })
-        .then((entry) => {
-          get().raiseSession(sessionId);
-          queuedDrafts.set(entry.id, queuedDraft);
-          set((state) => ({
-            queuedPrompts: removeQueuedPrompt(
-              state.queuedPrompts,
-              sessionId,
-              item.id,
-            ),
-          }));
-          void get().refreshQueuedPrompts(sessionId);
-          if (startGoal) resetAcceptedGoalInput(sessionId, selection);
-          return true;
-        })
-        .catch((error) => {
-          set((state) => ({
-            queuedPrompts: removeQueuedPrompt(
-              state.queuedPrompts,
-              sessionId,
-              item.id,
-            ),
-          }));
-          get().showToast(
-            error instanceof Error ? error.message : String(error),
-            { variant: "error" },
-          );
-          return false;
-        });
+      return deferred || pushToHost(item, startGoal, selection);
     },
 
     removeQueuedPrompt: async (promptId) => {
@@ -225,6 +222,7 @@ export function createQueueSlice({
       if (!sessionId) return;
       const item = queuedPromptForSession(get().queuedPrompts, sessionId, promptId);
       if (!item || isPendingQueuedPrompt(item)) return;
+      if (item.compaction) return removeLocalRow(sessionId, item.id);
       try {
         // The Host arbitrates cancellation against delivery. Keep the row
         // visible until it confirms that this input will not be executed.
@@ -263,7 +261,8 @@ export function createQueueSlice({
           ...reference,
         })),
       };
-      detachQueuedPrompt(sessionId, promptId);
+      if (item.compaction) removeLocalRow(sessionId, promptId);
+      else detachQueuedPrompt(sessionId, promptId);
       set({ composerPrefill: restored });
     },
 
@@ -289,6 +288,7 @@ export function createQueueSlice({
       // A promoted neighbour means the row already sits at its block boundary.
       if (moved === before) return;
       set({ queuedPrompts: moved });
+      if (item.compaction) return;
       try {
         await api.reorderQueuedPrompt(promptId, direction);
       } catch (error) {
@@ -311,6 +311,7 @@ export function createQueueSlice({
       if (!item || isPendingQueuedPrompt(item) || isPromotedQueuedPrompt(item)) {
         return;
       }
+      if (item.compaction) return compactionQueue.retry(item);
       set((state) => ({
         queuedPrompts: promoteQueuedPrompt(
           state.queuedPrompts,
@@ -416,7 +417,7 @@ export function createQueueSlice({
         if (!sessionId) throw new Error(i18n.t("errors.noActiveSession"));
         if (get().personaWrites?.[sessionId]) return false;
         if (get().pendingPlans[sessionId]?.status === "pending") return false;
-        if (get().runningSessions[sessionId]) {
+        if (get().runningSessions[sessionId] || get().composerCompactions?.[sessionId]) {
           // Native Pi children have no Desktop prompt queue. Reject the send
           // here so the caller restores the draft instead of round-tripping a
           // queue item the backend refuses.
