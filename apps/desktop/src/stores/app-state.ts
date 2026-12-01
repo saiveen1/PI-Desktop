@@ -255,6 +255,7 @@ export type AppState = import("./slices/session-management-slice").SessionManage
     permissionMode?: PermissionMode;
     fastMode?: boolean;
     observerMode?: SessionSummary["observerMode"];
+    observerMaxContinuations?: number | null;
   }, targetSessionId?: string) => Promise<void>;
   configureActivePersona: (change: Omit<ConfigureSessionPersonaRequest, "id">, target: {
     sessionId?: string;

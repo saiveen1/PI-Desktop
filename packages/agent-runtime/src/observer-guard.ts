@@ -68,12 +68,15 @@ export class ObserverGuard {
     return Number.isInteger(remaining) ? Math.max(0, Math.min(remaining, maxContinuations)) : 0;
   }
 
-  get remainingTransientRecoveries(): number {
+  get remainingAllowance(): number | undefined {
     const config = this.active;
-    if (!config || config.mode === "off" || this.invalidated || !this.task?.trim() || !this.userId || !isObserverGuardSettings(config.settings)) return 0;
-    const settings = resolveObserverGuardSettings(config.settings);
-    if (!settings.continueOnTransientError) return 0;
-    return Math.max(0, (this.chainBudget(settings.maxContinuations) ?? 0) - this.recoveriesUsed);
+    if (!config || !this.enabled || this.invalidated || !this.task?.trim() || !this.userId || !isObserverGuardSettings(config.settings)) return undefined;
+    const budget = this.chainBudget(resolveObserverGuardSettings(config.settings).maxContinuations);
+    return budget === undefined ? undefined : Math.max(0, budget - this.recoveriesUsed);
+  }
+
+  get remainingTransientRecoveries(): number {
+    return this.active?.settings.continueOnTransientError ? this.remainingAllowance ?? 0 : 0;
   }
 
   /** The provider retry owner calls this only after an eligible built-in budget is exhausted. */

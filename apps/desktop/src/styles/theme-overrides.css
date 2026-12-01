@@ -285,6 +285,14 @@
   justify-content: space-between;
 }
 
+.composer-mode-chip.composer-observer-count {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .composer-mode-chip-caret {
   flex: 0 0 auto;
   color: var(--ds-text-muted);

@@ -562,7 +562,10 @@ Card order is **Session defaults → Execution → Computer use**.
 - **Observer Guard** is a separate Behavior card. Off/Endless/Guard is selected
   per local conversation; new/forked sessions are off and old Observe becomes off.
   The maximum continuation count is 1-100 (default 3) for either mode's chain
-  from one human input. Both can send a visible automatic **Continue** after an
+  from one human input. This is the inherited default: a local conversation's
+  composer can override the count or restore inheritance while idle, without
+  editing Behavior settings or affecting other conversations.
+  Both can send a visible automatic **Continue** after an
   eligible answer settles; only Guard reviews it. Choosing Off in either mode
   suppresses future sends without interrupting the current main Agent turn.
   The off-by-default extra recovery toggle uses the same chain allowance as

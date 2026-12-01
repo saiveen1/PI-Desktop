@@ -62,6 +62,31 @@ pub(in crate::db) fn migrate(conn: &Connection, path: &Path) -> Result<()> {
     })
 }
 
+pub(in crate::db) fn migrate_continuation_limit(conn: &Connection, path: &Path) -> Result<()> {
+    let backup = create_migration_backup(conn, path, 38)?;
+    let tx = conn.unchecked_transaction()?;
+    let has_column: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'observer_max_continuations')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_column {
+        tx.execute_batch(
+            "ALTER TABLE sessions ADD COLUMN observer_max_continuations INTEGER
+             CHECK (typeof(observer_max_continuations) = 'integer'
+                    AND observer_max_continuations BETWEEN 1 AND 100
+                    OR observer_max_continuations IS NULL);",
+        )?;
+    }
+    tx.pragma_update(None, "user_version", 39i64)?;
+    tx.commit().with_context(|| {
+        format!(
+            "commit schema v38 to v39 continuation limit migration; backup {} remains",
+            backup.display()
+        )
+    })
+}
+
 #[cfg(test)]
 #[path = "session_observer_migration_tests.rs"]
 mod tests;

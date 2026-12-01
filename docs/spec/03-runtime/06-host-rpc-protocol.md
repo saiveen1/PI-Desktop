@@ -567,6 +567,9 @@ to later refresh and inference; the vendor picker does not collect them.
   `observerMode: off` may revoke Guard or Endless consent while busy. It
   leaves other settings, pinned mode policy, Plan/Goal locks and any admitted
   turn untouched. Lists/get expose the saved value; forks reset it to off.
+  Local idle configuration accepts `observerMaxContinuations`: an integer 1–100
+  sets the conversation cap, null restores inheritance, omission preserves it.
+  This field cannot accompany a busy revocation. Forks inherit the global cap.
   Guard decisions and Endless eligibility use existing message diagnostics;
   neither is an execution request. Admitted automatic Continue messages use
   existing turn and transcript paths, not a new RPC or replay queue. See

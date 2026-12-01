@@ -1,5 +1,5 @@
 import {
-  resolveObserverGuardMode, resolveObserverGuardSettings,
+  isObserverGuardSettings, resolveObserverGuardMode, resolveObserverGuardSettings,
   type ModelBinding, type ObserverGuardError,
 } from "@pi-desktop/shared";
 import {
@@ -20,10 +20,13 @@ type Dependencies = {
 
 /** Resolve an explicitly selected independent model without borrowing Agent defaults. */
 export async function resolveObserverGuardBinding(
-  modeValue: unknown, settingsValue: unknown, deps: Dependencies,
+  modeValue: unknown, settingsValue: unknown, deps: Dependencies, sessionLimit?: number,
 ): Promise<ObserverGuardRuntimeConfig> {
   const mode = resolveObserverGuardMode(modeValue);
   const settings = resolveObserverGuardSettings(settingsValue);
+  if (mode !== "off" && sessionLimit !== undefined && isObserverGuardSettings({ maxContinuations: sessionLimit })) {
+    settings.maxContinuations = sessionLimit;
+  }
   const fail = (errorCode: ObserverGuardError): ObserverGuardRuntimeConfig => ({ mode, settings, errorCode });
   if (mode !== "guard") return { mode, settings };
   if (!settings.providerId || !settings.modelId) return fail("MODEL_NOT_CONFIGURED");

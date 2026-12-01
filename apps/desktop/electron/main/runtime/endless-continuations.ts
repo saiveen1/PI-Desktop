@@ -37,6 +37,7 @@ class ContinuationChain {
   owner?: string;
   private count = 0;
   private limit: number = OBSERVER_GUARD_LIMITS.maxContinuations.max;
+  private configuredSessionLimit?: number;
   private replyId?: string;
   private workspace?: string;
   private permission?: string;
@@ -67,6 +68,7 @@ class ContinuationChain {
     this.workspace = workspace;
     this.permission = permission;
     this.limit = Math.min(this.limit, limit);
+    this.configuredSessionLimit = session.observerMaxContinuations;
     return !this.claimed || this.count < this.limit;
   }
   remainingForPrompt(automatic: boolean): number {
@@ -75,7 +77,8 @@ class ContinuationChain {
   async verifyHead(turnId = this.owner, messageId = this.replyId): Promise<void> {
     const { session } = await this.env.host.call<{ session?: SessionDetail }>("session.get", { id: this.id, messageLimit: 1 });
     const head = session?.messages.at(-1);
-    if (!this.current() || !eligibleSession(session, this.id, this.mode) || !head || head.turnId !== turnId || head.id !== messageId) {
+    if (!this.current() || !eligibleSession(session, this.id, this.mode) || session.observerMaxContinuations !== this.configuredSessionLimit ||
+        !head || head.turnId !== turnId || head.id !== messageId) {
       throw new Error("Automatic continuation no longer owns this conversation");
     }
   }

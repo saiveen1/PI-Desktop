@@ -14,6 +14,7 @@ import { IPC } from "../packages/shared/dist/index.js";
 register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta.url));
 const main = name => import(`../apps/desktop/electron/main/${name}.ts`);
 const { cancelEndlessContinuation } = await main("runtime/endless-continuations");
+const { resolveObserverGuardBinding } = await main("runtime/observer-guard-binding");
 const { PersistenceOutbox } = await main("persistence-outbox");
 const { createEventPersistence } = await main("runtime/event-persistence");
 const { createPlanRuntime } = await main("runtime/plans");
@@ -28,8 +29,8 @@ await mkdir(process.env.PI_DESKTOP_AGENTS_DIR);
 const provider = { id: "fixture", name: "Fixture", modelId: "fixture", apiKey: "", authKind: "none", supportsReasoning: false, supportedThinkingLevels: ["off"] };
 const task = "Give a brief answer.";
 
-async function scenario(mode, disableDuringReview = false) {
-  const label = disableDuringReview ? "guard-off-during-review" : mode;
+async function scenario(mode, { disableDuringReview = false, override } = {}) {
+  const label = disableDuringReview ? "guard-off-during-review" : override ? `${mode}-session-cap` : mode;
   const expectedTurns = disableDuringReview ? 1 : 2;
   const expectedAnswers = Array.from({ length: expectedTurns }, (_, i) => `Answer ${i + 1}.`);
   const workspace = join(root, label, "workspace"), data = join(root, label, "data");
@@ -44,7 +45,7 @@ async function scenario(mode, disableDuringReview = false) {
   try {
     await host.start();
     const sessionId = (await createSession(host, workspace, `${label} continuation fixture`)).id;
-    await host.call("session.configure", { id: sessionId, mode: "agent", observerMode: mode });
+    await host.call("session.configure", { id: sessionId, mode: "agent", observerMode: mode, observerMaxContinuations: override });
     const disable = async () => {
       cancelEndlessContinuation(sessionId);
       const revoked = await host.call("session.configure", { id: sessionId, mode: "agent", observerMode: "off" });
@@ -114,12 +115,13 @@ async function scenario(mode, disableDuringReview = false) {
       const reply = { role: "assistant", api: "openai-completions", provider: "fixture", model: "fixture", content: [{ type: "text", text: `Answer ${step}.` }], stopReason: "stop", timestamp: Date.now(), usage: { input: 3, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 5, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
       void (async () => {
         assert.ok(step <= expectedTurns, "unexpected extra main request");
+        if (override) assert.equal(runtime.getStatus().observerRemaining, override - (step - 1));
         if (step === 2) {
           assert.equal(settled.length, 1, "the original turn must already have ended");
           const { session } = await host.call("session.get", { id: sessionId });
           assert.ok(session.messages.some(m => m.role === "assistant" && m.status === "complete" && m.content === "Answer 1."));
           deliver(ends[0]); // A duplicate terminal event must not settle the new turn.
-          if (mode === "endless") await disable();
+          if (mode === "endless" && !override) await disable();
         }
         stream.push({ type: "start", partial: reply }); stream.push({ type: "done", reason: "stop", message: reply }); stream.end(reply);
       })().catch(error => { fail(error); stream.end(reply); });
@@ -128,7 +130,9 @@ async function scenario(mode, disableDuringReview = false) {
     registerAgentIpc({ ...maps, ...coord, registrar: { handle: (channel, fn) => handlers.set(channel, fn) }, getHost: () => port,
       getSidecar: () => sidecar, getAgentHostBridge: () => bridge, getLocale: () => "zh-CN", dataDir: data, persistenceOutbox: outbox,
       modeRuns: { definitionForPrompt: async () => undefined, prepareTurn: async () => undefined }, logger, finishTurn, emitAgentEvent: emit, setNotificationViewingSessionId() {},
-      resolveAgentRuntimeLaunch: async (_id, session) => ({ workspaceRoot: workspace, providerId: provider.id, modelId: provider.modelId, sidecarParams: { sessionId, mode: "agent", provider, observerGuard: { mode: session.observerMode, settings, provider: reviewProvider } } }),
+      resolveAgentRuntimeLaunch: async (_id, session) => ({ workspaceRoot: workspace, providerId: provider.id, modelId: provider.modelId, sidecarParams: { sessionId, mode: "agent", provider,
+        observerGuard: mode === "endless" ? await resolveObserverGuardBinding(session.observerMode, settings, { providers: [] }, session.observerMaxContinuations)
+          : { mode: session.observerMode, settings, provider: reviewProvider } } }),
     });
     timer = setTimeout(() => fail(`${label}: ${requests.length} requests, ${reviews.length} reviews, ${settled.length} settlements; ${JSON.stringify(runtime.getStatus().runDiagnostics?.observer)}`), 20_000);
     await Promise.all([done.promise, handlers.get(IPC.invoke.agentPrompt)({ sessionId, content: task })]);
@@ -140,14 +144,15 @@ async function scenario(mode, disableDuringReview = false) {
     await persistence.flush(); await outbox.prepareSessionMutation(sessionId, () => port);
     const session = await read();
     assert.deepEqual(session.messages, before.messages, "reopen and terminal replay must not change history");
-    assert.equal(session.observerMode, mode === "endless" || disableDuringReview ? "off" : "guard");
+    assert.equal(session.observerMode, override ? mode : mode === "endless" || disableDuringReview ? "off" : "guard");
+    assert.equal(session.observerMaxContinuations, override);
     assert.deepEqual(requests, expectedAnswers.map((_, i) => i + 1));
     assert.deepEqual(reviews, mode === "guard" ? expectedAnswers : []);
     assert.deepEqual(ends.map(e => e.turnId), settled);
     assert.equal(new Set(settled).size, expectedTurns);
     const { entries } = buildTranscriptEntries(session.messages);
     assert.deepEqual(entries.map(e => e.kind), expectedAnswers.flatMap(() => ["message", "assistant-turn"]));
-    if (expectedTurns === 2) assert.match(entries[2].message.content, /继续.*自动.*1\s*\/\s*2/);
+    if (expectedTurns === 2) assert.match(entries[2].message.content, new RegExp(`继续.*自动.*1\\s*/\\s*${override ?? settings.maxContinuations}`));
     assert.deepEqual(entries.filter(e => e.kind === "message").map(e => [e.message.role, e.message.turnId]), settled.map(id => ["user", id]));
     const answers = entries.filter(e => e.kind === "assistant-turn").map(e => getAssistantTurnSummary(e).responses.map(r => r.message));
     assert.deepEqual(answers.map(turn => turn.map(m => [m.turnId, m.content, m.status])), expectedAnswers.map((text, i) => [[settled[i], text, "complete"]]));
@@ -166,4 +171,5 @@ async function scenario(mode, disableDuringReview = false) {
 
 await scenario("endless");
 await scenario("guard");
-await scenario("guard", true);
+await scenario("guard", { disableDuringReview: true });
+await scenario("endless", { override: 1 });

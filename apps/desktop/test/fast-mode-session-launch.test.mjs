@@ -138,6 +138,19 @@ test("session launch sends Fast mode only for a model the user allowed it on (AD
       assert.equal(recovery.sidecarParams.unknownUpstreamRetryLimit, limit);
       assert.equal(recovery.sidecarParams.infiniteProviderRetry, true);
     }
+    const observerGuard = Object.freeze({ maxContinuations: 5, continueOnTransientError: true });
+    for (const [limit, expected] of [[1, 1], [100, 100], [undefined, 5], [0, 5], [101, 5], [1.5, 5], ["4", 5]]) {
+      const resolved = await launchRuntime.resolveAgentRuntimeLaunch("session-fixture", {
+        providerId: provider.id, modelId: "allowed-model", observerMode: "endless", observerMaxContinuations: limit,
+      }, { observerGuard });
+      assert.equal(resolved.sidecarParams.observerGuard.mode, "endless");
+      assert.equal(resolved.sidecarParams.observerGuard.settings.maxContinuations, expected);
+      assert.equal(resolved.sidecarParams.observerGuard.settings.continueOnTransientError, true);
+    }
+    const scheduled = await launchRuntime.resolveAgentRuntimeLaunch("session-fixture", {
+      providerId: provider.id, modelId: "allowed-model", observerMode: "endless", observerMaxContinuations: 1, scheduledRun: true,
+    }, { observerGuard });
+    assert.equal(scheduled.sidecarParams.observerGuard.mode, "off");
   } finally {
     process.env.HOME = priorHome;
     await rm(temp, { recursive: true, force: true });

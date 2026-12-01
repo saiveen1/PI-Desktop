@@ -745,8 +745,11 @@ Local Desktop sessions explicitly select `observerMode: off | endless | guard`.
 Off is the default. Stored Observe migrates to off, never to active continuation;
 old assessments remain readable. Native/remote and scheduled runs stay disabled.
 
-Both modes use `observerGuard.maxContinuations` (integer 1-100, default 3)
-and replace legacy checklist/early-end nudges while enabled rather than
+Both modes use the owning session's optional `observerMaxContinuations`, otherwise
+`observerGuard.maxContinuations` (integer 1-100, default 3). The live
+`AgentStatus.observerRemaining` reports this turn's allowance after admission
+and extra recovery; it is not persisted or inferred from transcript content.
+Both modes replace legacy checklist/early-end nudges while enabled rather than
 stacking another normal-stop allowance. Off preserves the existing local
 guards. Tool-call repair and built-in provider recovery are unchanged.
 

@@ -50,7 +50,7 @@ test("English diagnostics preserve uncertainty and continuation limits", () => {
 });
 
 test("auto continuation controls, privacy, costs, and counters are localized", () => {
-  const keys = ["title", "description", "privacy", "endless", "endlessHint", "guardHint", "limitHint", "maxContinuations", "continueOnTransientError", "continueOnTransientErrorHint", "guardOnly", "prompt", "promptHint", "promptInvalid", "resetPrompt", "noReviewer", "response", "decisions.continue", "decisions.stop", "continuationProgress"];
+  const keys = ["sessionLimit", "globalLimit", "remaining", "nextAllowance", "title", "description", "privacy", "endless", "endlessHint", "guardHint", "limitHint", "maxContinuations", "continueOnTransientError", "continueOnTransientErrorHint", "guardOnly", "prompt", "promptHint", "promptInvalid", "resetPrompt", "noReviewer", "response", "decisions.continue", "decisions.stop", "continuationProgress"];
   const en = catalogs.en.observerGuard;
   for (const locale of locales) {
     const copy = catalogs[locale].observerGuard;

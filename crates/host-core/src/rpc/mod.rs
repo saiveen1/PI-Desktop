@@ -17,6 +17,7 @@ mod review_actions_rpc;
 mod scheduled_rpc;
 mod scheduled_settings;
 mod scheduled_tools;
+mod session_configuration;
 mod session_display;
 mod session_personas_rpc;
 mod session_trash_rpc;
@@ -62,6 +63,8 @@ use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Mutex, Semaphore};
+
+use session_configuration::{observer_max_continuations_param, observer_mode_param};
 
 use crate::agent_capabilities::CapabilityLevel;
 use crate::artifacts;
@@ -823,22 +826,6 @@ fn fast_mode_param(params: &Value) -> Result<Option<bool>, JsonRpcError> {
             "INVALID_PARAMS",
         )),
     }
-}
-
-/// Omission preserves consent; explicit null and non-enum values are invalid.
-fn observer_mode_param(params: &Value) -> Result<Option<sessions::ObserverMode>, JsonRpcError> {
-    params
-        .get("observerMode")
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|_| {
-            rpc_err(
-                1002,
-                "observerMode must be off, endless, or guard",
-                "INVALID_PARAMS",
-            )
-        })
 }
 
 /// Parse the optional session thinking selector at the RPC boundary.  A
@@ -3175,6 +3162,7 @@ async fn handle_request(
             let thinking_level = thinking_level_param(&params)?;
             let fast_mode = fast_mode_param(&params)?;
             let observer_mode = observer_mode_param(&params)?;
+            let observer_max_continuations = observer_max_continuations_param(&params)?;
             let delegation_keys = params
                 .get("delegationModelKeys")
                 .map(crate::session_delegation::parse)
@@ -3212,6 +3200,7 @@ async fn handle_request(
                     .map(|approvals| approvals.as_ref()),
                 sessions::ConfigureSnapshot::Prepared(&prepared),
                 observer_mode,
+                observer_max_continuations,
             )
             .map_err(|e| {
                 let message = e.to_string();

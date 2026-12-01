@@ -271,7 +271,7 @@ export function createRemoteBackend(options: RemoteBackendOptions): RemoteBacken
         const config = (args[1] ?? {}) as Partial<
           Pick<SessionSummary, "mode" | "providerId" | "modelId" | "thinkingLevel" | "permissionMode" | "fastMode" | "observerMode">
         >;
-        if (Object.prototype.hasOwnProperty.call(config, "observerMode")) {
+        if (Object.hasOwn(config, "observerMode") || Object.hasOwn(config, "observerMaxContinuations")) {
           throw capabilityUnavailable("Observer Guard is available only for local Desktop sessions");
         }
         if (

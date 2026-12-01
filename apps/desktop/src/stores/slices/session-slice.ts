@@ -886,10 +886,11 @@ export function createSessionSlice({
       const target = current.sessions.find((row) => row.id === sessionId);
       const running = Boolean(sessionId && current.runningSessions[sessionId]);
       let revokeRunningContinuation = false;
-      if (config.observerMode !== undefined) {
-        if (!isObserverGuardMode(config.observerMode)) throw new Error("observerMode is invalid");
+      if (config.observerMode !== undefined || config.observerMaxContinuations !== undefined) {
+        if (config.observerMode !== undefined && !isObserverGuardMode(config.observerMode)) throw new Error("observerMode is invalid");
         if (!target || !supportsObserverGuard(target)) return;
-        revokeRunningContinuation = canRevokeRunningContinuation(target.observerMode, config.observerMode, running) &&
+        revokeRunningContinuation = config.observerMode !== undefined &&
+          canRevokeRunningContinuation(target.observerMode, config.observerMode, running) &&
           config.mode === target.mode && Object.keys(config).every(key => key === "mode" || key === "observerMode");
         if (running && !revokeRunningContinuation) return;
         if (runtime.sessionConfigurationFlushes.has(target.id)) throw new Error("session configuration is busy");

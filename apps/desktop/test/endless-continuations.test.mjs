@@ -10,6 +10,7 @@ const { createSessionCoordination } = await import("../electron/main/runtime/ses
 const { createEventPersistence } = await import("../electron/main/runtime/event-persistence.ts");
 const { createPlanRuntime } = await import("../electron/main/runtime/plans.ts");
 const { cancelEndlessContinuation } = await import("../electron/main/runtime/endless-continuations.ts");
+const { resolveObserverGuardBinding } = await import("../electron/main/runtime/observer-guard-binding.ts");
 
 function fixture(id, locale = "en") {
   const handlers = new Map(), activeTurns = new Map(), events = [], prompts = [], human = [], logs = [];
@@ -68,10 +69,14 @@ function fixture(id, locale = "en") {
     modeRuns: { definitionForPrompt: async () => undefined, prepareTurn: async () => undefined },
     resolveAgentRuntimeLaunch: async (_id, snapshot) => {
       f.launching?.resolve(); await f.launchGate;
-      const reviewer = snapshot.observerMode === "guard" ? { id: "reviewer", modelId: f.reviewerModel ?? "judge" } : undefined;
-      return { providerId: "p", modelId: "m", sidecarParams: { mode: "agent", provider: { modelConfig: { input: ["text"] } },
-        observerGuard: { mode: snapshot.observerMode, provider: reviewer, settings: { maxContinuations: f.cap,
-          ...(reviewer ? { providerId: reviewer.id, modelId: reviewer.modelId } : {}) } } } };
+      const modelId = f.reviewerModel ?? "judge";
+      const observerGuard = await resolveObserverGuardBinding(snapshot.observerMode, {
+        providerId: "reviewer", modelId, maxContinuations: f.cap, continueOnTransientError: true,
+      }, {
+        providers: [{ id: "reviewer", defaultModelId: modelId, authKind: "none" }],
+        catalogModel: () => ({ reasoning: false, input: ["text"] }), isImageModel: () => false,
+      }, snapshot.observerMaxContinuations);
+      return { providerId: "p", modelId: "m", sidecarParams: { mode: "agent", provider: { modelConfig: { input: ["text"] } }, observerGuard } };
     },
     finishTurn, emitAgentEvent: emit, setNotificationViewingSessionId() {}, observePersistedUserMessage: msg => human.push(msg) });
   return Object.assign(f, { runtimeState, sidecar,
@@ -81,7 +86,8 @@ function fixture(id, locale = "en") {
     answer(extra = {}) {
       const turnId = open, messageId = `reply-${turnId}`;
       diagnostics = { turnId, endedAt: Date.now(), termination: { stopReason: "stop", messageId }, observer: {
-        messageId, mode: "endless", status: "assessed", decision: "continue", continued: false, continuationCount: 0, maxContinuations: f.cap, ...extra } };
+        messageId, mode: "endless", status: "assessed", decision: "continue", continued: false, continuationCount: 0,
+        maxContinuations: prompts.at(-1).observerGuard.settings.maxContinuations, ...extra } };
       send(turnId, { type: "message_end", message: { id: messageId, role: "assistant", content: "Done.", status: "complete", runDiagnostics: diagnostics } });
       return turnId;
     },
@@ -114,6 +120,47 @@ test("optional recovery and automatic turns share the original allowance", async
   assert.equal(f.prompts[1]?.content, "Continue (Automatic 2/2)");
   assert.equal(f.prompts[1].observerGuard.endlessRemaining, 0);
   await f.finish(); assert.equal(f.prompts.length, 2);
+});
+
+for (const mode of ["endless", "guard"]) test(`${mode} uses the session limit for follow-ups and transient recovery`, async () => {
+  const f = fixture(`session-cap-${mode}`);
+  f.session.observerMode = mode;
+  f.session.observerMaxContinuations = 3;
+  await f.prompt("first");
+  assert.equal(f.prompts[0].observerGuard.settings.maxContinuations, 3);
+  assert.equal(f.prompts[0].observerGuard.endlessRemaining, 3);
+  f.cap = 1;
+  const assessment = mode === "guard" ? reviewed : {};
+  f.end(f.answer({ ...assessment, endlessRecoveriesUsed: 1 })); await drain();
+  assert.equal(f.prompts[1]?.content, "Continue (Automatic 2/3)");
+  assert.equal(f.prompts[1].observerGuard.settings.maxContinuations, 3);
+  assert.equal(f.prompts[1].observerGuard.endlessRemaining, 1);
+  f.session.observerMaxContinuations = 5;
+  f.end(f.answer(assessment)); await drain();
+  assert.equal(f.prompts[2]?.content, "Continue (Automatic 3/3)");
+  assert.equal(f.prompts[2].observerGuard.endlessRemaining, 0);
+  f.end(f.answer(assessment)); await drain();
+  assert.equal(f.prompts.length, 3);
+});
+
+test("a smaller session limit prevents automatic dispatch once recovery spends it", async () => {
+  const f = fixture("lower-session-cap");
+  f.session.observerMaxContinuations = 1;
+  await f.prompt("first");
+  assert.equal(f.prompts[0].observerGuard.settings.maxContinuations, 1);
+  assert.equal(f.prompts[0].observerGuard.endlessRemaining, 1);
+  f.end(f.answer({ endlessRecoveriesUsed: 1 })); await drain();
+  assert.equal(f.prompts.length, 1);
+});
+
+test("lowering the session limit before follow-up launch revokes pending admission", async () => {
+  const f = fixture("decreased-session-cap");
+  f.session.observerMaxContinuations = 3;
+  await f.prompt("first");
+  f.session.observerMaxContinuations = 2;
+  await f.finish();
+  assert.equal(f.prompts.length, 1);
+  assert.equal(f.ended.length, 1);
 });
 
 for (const used of [-1, 0.5, 3]) test(`invalid recovery charge ${used} cannot authorize additional work`, async () => {
@@ -152,11 +199,12 @@ test("a queued manual prompt wins over a late eligible result and gets its own a
   await f.finish(); assert.equal(f.prompts[2]?.content, "Continue (Automatic 1/2)", JSON.stringify(f.logs));
 });
 
-for (const revoke of ["off", "cancel"]) test(`recheck ${revoke} after launch IO, before opening a new turn`, async () => {
-  const f = fixture(revoke); await f.prompt("first");
+for (const revoke of ["off", "cancel", "reset-limit"]) test(`recheck ${revoke} after launch IO, before opening a new turn`, async () => {
+  const f = fixture(revoke); f.session.observerMaxContinuations = 3; await f.prompt("first");
   const gate = Promise.withResolvers(); f.launching = Promise.withResolvers(); f.launchGate = gate.promise;
   f.end(f.answer()); await f.launching.promise;
   if (revoke === "off") f.session.observerMode = "off";
+  else if (revoke === "reset-limit") delete f.session.observerMaxContinuations;
   else cancelEndlessContinuation(revoke);
   gate.resolve(); await drain();
   assert.equal(f.prompts.length, 1); assert.equal(f.session.messages.length, 2); assert.equal(f.ended.length, 1);

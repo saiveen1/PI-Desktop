@@ -2089,6 +2089,11 @@ not create a chat row; an exhausted cap sends no follow-up. A review decision
 or eligibility is not a confirmed send or evidence of completion. Opening
 the transcript or old details never sends anything.
 
+The enabled composer chip displays the remaining continuation allowance without
+opening the menu. The menu lets an idle local conversation set its own cap or
+restore the Behavior default without changing another conversation. Saving a
+limit does not send a prompt. A new human input starts a fresh allowance.
+
 The menu remains inspectable while busy. Selecting Off from Guard or Endless
 prevents future automatic follow-ups, including one pending admission, without
 interrupting the main Agent turn. A review already started may finish, but its

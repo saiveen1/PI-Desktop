@@ -9,6 +9,7 @@ register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
 const { observerSelection, observerModelLabel } = await import("../src/lib/observer-guard-models.ts");
 const observerPresentation = await import("../src/lib/observer-guard-presentation.ts");
 const observerSession = await import("../src/lib/observer-guard-session.ts");
+const observerRemaining = await import("../src/lib/observer-guard-remaining.ts");
 const { resolveObserverEvidenceMessageId } = await import("../src/lib/observer-guard-evidence-navigation.ts");
 const { SETTINGS_NAV } = await import("../src/lib/settings-search.ts");
 const { catalogs } = await import("../../../packages/i18n/src/index.ts");
@@ -33,6 +34,8 @@ function load(path, extra) {
     if (id.includes("observer-guard-evidence-navigation")) return { resolveObserverEvidenceMessageId: (sessionId, id) => resolveObserverEvidenceMessageId(sessionId, id, extra.readObserverEvidence ?? (async (sessionId, options) => ({ session: { id: sessionId, messages: [{ id: options.messageAround }] } }))) };
     if (id.includes("disclosure-anchor-context")) return { useDisclosureAnchorNotifier: () => undefined };
     if (id.includes("observer-guard-session")) return observerSession;
+    if (id.includes("observer-guard-remaining")) return observerRemaining;
+    if (id === "./ObserverSessionLimit") return load("../src/features/sessions/ObserverSessionLimit.tsx", extra);
     if (id.includes("app-store")) return extra;
     if (id.includes("primitives") || id.includes("/ui") || id.includes("SettingsMenuSelect") || id.includes("SettingsDisclosure") || id.includes("AnchoredMenu") || id.includes("icons")) return components;
     throw Error(id);
@@ -57,8 +60,8 @@ test("picker uses off for legacy Observe and requires the exact model only for G
   const { ObserverGuardPicker } = load("../src/features/sessions/ObserverGuardPicker.tsx", { useAppStore: makeStore(state) });
   const options = id => ObserverGuardPicker({ sessionId: id }).props.children[0];
   assert.deepEqual(options("a").map(choice => choice.props.children[0].props.children), ["observerGuard.off", "observerGuard.endless", "observerGuard.guard"]);
-  assert.equal(options("a")[0].props["aria-checked"], true);
-  assert.equal(options("b")[2].props["aria-checked"], true);
+  assert.equal(options("a")[0].props["aria-pressed"], true);
+  assert.equal(options("b")[2].props["aria-pressed"], true);
   assert.equal(options("b")[2].props.disabled, false);
   state.settings = { ...settings, observerGuard: { ...settings.observerGuard, modelId: "missing" } };
   assert.equal(options("b")[2].props.disabled, true, "does not substitute an available model");
@@ -81,6 +84,41 @@ test("picker uses off for legacy Observe and requires the exact model only for G
   state.sessions[1].source = "desktop"; state.sessions[1].scheduledRun = true;
   assert.equal(ObserverGuardPicker({ sessionId: "b" }), null);
   assert.equal(ObserverGuardPicker({}).props.trigger(null).props.disabled, true);
+});
+
+test("composer cap editor validates, writes only its conversation and can restore inheritance", async () => {
+  const calls = [];
+  const state = { sessions: ["a", "b"].map(id => ({ ...session(id), observerMode: "endless" })), runningSessions: {}, pendingPlans: {}, settings, providers: [], providerModels: {},
+    configureActiveSession: async (patch, id) => { calls.push([id, patch]); state.sessions.find(s => s.id === id).observerMaxContinuations = patch.observerMaxContinuations ?? undefined; } };
+  let draft;
+  const { ObserverGuardPicker } = load("../src/features/sessions/ObserverGuardPicker.tsx", { useAppStore: makeStore(state),
+    react: { useState: value => typeof value === "string" ? [draft ?? value, v => { draft = v; }] : [value, () => {}] },
+    translate: (key, args) => key === "observerGuard.nextAllowance" ? `Next: ${args.limit}` : key === "observerGuard.remaining" ? `Left: ${args.remaining}` : key });
+  const picker = id => ObserverGuardPicker({ sessionId: id });
+  const field = () => nodes(picker("a")).find(node => node.type?.name === "ObserverSessionLimit");
+  const controls = () => { const node = field(); return nodes(node.type(node.props)); };
+  const input = () => controls().find(node => node.type === components.Input).props;
+  const save = () => controls().find(node => node.props.children === "common.save").props;
+  for (const value of ["", "0", "101", "2.5"]) {
+    input().onChange({ target: { value } });
+    assert.equal(input()["aria-invalid"], true); assert.equal(save().disabled, true); save().onClick();
+  }
+  assert.deepEqual(calls, []);
+  input().onChange({ target: { value: "7" } });
+  input().onKeyDown({ key: "Enter", preventDefault() {} });
+  assert.deepEqual(calls, [["a", { mode: "agent", observerMaxContinuations: 7 }]]);
+  assert.match(rendered(picker("a").props.trigger(null)), /Next: 7/);
+  assert.match(rendered(picker("b").props.trigger(null)), /Next: 3/);
+  const staleSave = field().props.save;
+  state.runningSessions.a = true; await staleSave(9);
+  state.agentStatuses = { a: { sessionId: "a", currentTurnId: "turn", isRunning: true, observerRemaining: 0, runDiagnostics: { turnId: "turn" } } };
+  assert.match(rendered(picker("a").props.trigger(null).props.children), /Left: 0/);
+  assert.doesNotMatch(rendered(picker("b").props.trigger(null).props.children), /Left: 0/);
+  assert.equal(field().props.disabled, true); assert.equal(calls.length, 1);
+  state.runningSessions.a = false;
+  controls().find(node => node.props.children === "observerGuard.globalLimit").props.onClick();
+  assert.deepEqual(calls.at(-1), ["a", { mode: "agent", observerMaxContinuations: null }]);
+  assert.match(rendered(picker("a").props.trigger(null)), /Next: 3/);
 });
 
 test("settings model and effort controls use explicit selection and preserve stale effort", () => {
@@ -274,7 +312,7 @@ for (const mode of ["endless", "guard"]) test(`running ${mode} can be turned off
   state.planningStates.b = "awaiting-approval";
   resolveWrite({ session: { ...session("b"), title: "Stale title", observerMode: "off" } });
   await write;
-  assert.equal(choices()[0].props["aria-checked"], true);
+  assert.equal(choices()[0].props["aria-pressed"], true);
   assert.ok(choices().every(choice => choice.props.disabled));
   assert.equal(state.sessions[0].observerMode, undefined);
   assert.equal(state.sessions[1].observerMode, "off");

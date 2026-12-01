@@ -165,7 +165,7 @@ pub fn ensure_idle(db: &Database, id: &str) -> Result<()> {
     )?;
     if blocked {
         return Err(anyhow!(
-            "PLAN_CONFIGURATION_BLOCKED delegation models can only change while idle"
+            "PLAN_CONFIGURATION_BLOCKED session configuration can only change while idle"
         ));
     }
     Ok(())

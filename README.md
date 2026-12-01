@@ -63,6 +63,8 @@ This edition strengthens the existing framework rather than replacing it.
   Both keep each answer final and can send a visible **Continue** in a new turn
   after an eligible reply settles. Guard asks the exact configured independent
   model to review the last reply with an editable prompt; Endless skips review.
+  The composer shows the remaining allowance and lets you override the cap for
+  just this conversation or switch back to the global default.
   One cap of 1–100 (default 3) per human input covers follow-ups and opt-in extra
   transient-error recovery after built-in retries exhaust. Recovery stays in the
   current turn and sends no message; built-in retries and permissions are unchanged.

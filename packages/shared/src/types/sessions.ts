@@ -84,6 +84,8 @@ export type SessionSummary = {
   fastMode?: boolean;
   /** Local per-conversation Observer opt-in; absent and new/forked sessions are off. */
   observerMode?: import("../observer-guard.js").ObserverGuardMode;
+  /** Per-conversation continuation cap (1–100); absent inherits the global cap. */
+  observerMaxContinuations?: number;
   /** Absent inherits global delegation; an empty custom pool disables it. */
   delegationModelKeys?: string[];
   /** Explicit human-selected approval rules for custom-pool members; absent follows global. */
@@ -215,6 +217,8 @@ export type AgentStatus = {
   planningState?: PlanningState;
   pendingPlanId?: string;
   activity?: AgentActivity;
+  /** Live chain allowance for this turn, after admitted follow-ups and extra recovery. */
+  observerRemaining?: number;
   /** Bounded main-turn evidence while the runtime waits for the model. */
   runDiagnostics?: AgentRunDiagnostics;
 };

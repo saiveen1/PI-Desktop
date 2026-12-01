@@ -88,6 +88,16 @@ Only an admitted follow-up appears as a Continue message, with the cumulative
 allowance consumed, not the provider retry count. Historical assessments remain
 readable and cannot dispatch. Neither mode verifies success.
 
+### Conversation-specific allowance
+
+Behavior settings supply the default cap. A supported, idle local session can
+store an optional 1–100 override through ordinary session configuration; absent
+or cleared overrides inherit, including on migration and fork. Neither a cap
+change nor reading the composer enables or starts a chain. Execution uses the
+owning session's effective cap, not the currently selected chat. The composer
+shows the next manual input's allowance while idle and the live remainder while
+running, never interpreting localized transcript text as a dispatch receipt.
+
 ## Verification and limits
 
 Verify distinct turns, intact prior answers, one cap shared with opt-in recovery,

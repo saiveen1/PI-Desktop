@@ -341,3 +341,48 @@ fn observer_migration_v35_rolls_back_on_foreign_key_failure() {
         .unwrap());
     assert!(migration_backup_path(&path, 35).is_file());
 }
+
+#[test]
+fn observer_migration_v38_adds_nullable_integer_limit_without_changing_legacy_consent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pi.sqlite");
+    let db = Database::open(&path).unwrap();
+    db.conn()
+        .execute_batch(
+            "INSERT INTO sessions(id,title,observer_mode,created_at,updated_at)
+         VALUES('existing','Keep me','guard',111,222);
+         ALTER TABLE sessions DROP COLUMN observer_max_continuations;
+         PRAGMA user_version=38;",
+        )
+        .unwrap();
+    drop(db);
+
+    let db = Database::open(&path).unwrap();
+    assert_eq!(version(db.conn()), SCHEMA_VERSION);
+    let kept = sessions::session_summary(&db, "existing").unwrap().unwrap();
+    assert_eq!(kept.title, "Keep me");
+    assert_eq!(kept.observer_mode, ObserverMode::Guard);
+    assert_eq!(kept.observer_max_continuations, None);
+    let backup = Connection::open(migration_backup_path(&path, 38)).unwrap();
+    assert_eq!(version(&backup), 38);
+
+    let fresh = Database::open(&dir.path().join("fresh.sqlite")).unwrap();
+    fresh
+        .conn()
+        .execute_batch("INSERT INTO sessions(id,created_at,updated_at) VALUES('existing',111,222)")
+        .unwrap();
+    let patch = "UPDATE sessions SET observer_max_continuations=?1 WHERE id='existing'";
+    for db in [&db, &fresh] {
+        for valid in [SqlValue::Null, SqlValue::Integer(1), SqlValue::Integer(100)] {
+            db.conn().execute(patch, [valid]).unwrap();
+        }
+        for invalid in [
+            SqlValue::Integer(0),
+            SqlValue::Integer(101),
+            SqlValue::Real(1.5),
+            SqlValue::Text("no".into()),
+        ] {
+            assert!(db.conn().execute(patch, [invalid]).is_err());
+        }
+    }
+}

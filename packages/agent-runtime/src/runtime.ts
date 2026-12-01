@@ -10515,7 +10515,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         this.compactionInProgress ||
         this.agentActivity !== undefined ||
         (!this.turnHadError && !this.runCancelled && this.runningDelegations().length > 0),
-      currentTurnId: this.turnId,
+      currentTurnId: this.turnId, observerRemaining: this.turnCorrections.observer.remainingAllowance,
       modelId: this.provider.modelId,
       pendingToolConfirmations: 0,
       planningState: this.planningState,

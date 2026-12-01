@@ -808,6 +808,7 @@ export function createSessionLaunchRuntime({
         }),
         isImageModel: (id, selectedModel) => isImageGenerationModel(imageGenerationBindings(settings.imageGenerationModels, settings.imageGeneration), id, selectedModel),
       },
+      session.observerMaxContinuations,
     );
     // Bind the vendor-account rows this turn is allowed to sign requests with:
     // the session's own provider plus any row a pinned subagent resolved to. The

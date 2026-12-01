@@ -895,6 +895,9 @@ Refresh (spec 13 §6/§9) upserts `discovered` rows and **never overwrites
 `source='user'`** rows. Recent-model MRU stays in `kv(cache)` — it is a
 bounded display list, not relational data.
 
+Personal schema v39 adds the nullable session continuation cap. Existing rows
+retain the inherited default; upgrading does not start a chain or rewrite messages.
+
 Personal schema v38 adds call-trace turn grants, entry metadata and referenced
 body chunks. The 37-to-38 migration does not copy existing transcript content.
 The configurable quota counts retained unique body bytes, not the SQLite file's
@@ -975,6 +978,9 @@ CREATE INDEX idx_session_import_origins_plugin
   request without rewriting the stored preference. Schema v19 adds `omit`
   (ADR 0295): send no thinking override. Existing rows keep their stored
   canonical values.
+- Optional `observer_max_continuations` stores only this conversation's 1–100
+  override. Null inherits the global default, including for existing rows and
+  new forks. No live continuation chain or remaining budget is restored from it.
 - `observer_mode` is explicit per-conversation consent for the built-in Observer
   Guard, projected as `SessionSummary.observerMode` (`off | endless | guard`).
   The versioned migration maps stored `observe` to `off`, preserves `guard`, and

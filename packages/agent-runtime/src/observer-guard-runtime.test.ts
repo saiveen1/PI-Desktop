@@ -364,6 +364,8 @@ describe("optional recovery after transient retry exhaustion", () => {
     expect(reviewer).not.toHaveBeenCalled();
     expect(assessments(run.events).at(-1)).toMatchObject({ status: "skipped", skipReason: "response_error", continuationCount: 0, endlessRecoveriesUsed: 2, maxContinuations: 2 });
     const extra = run.events.flatMap(({ event }) => event.type === "status" && event.status.activity?.phase === "retrying" && event.status.activity.attempt > PROVIDER_TRANSIENT_MAX_RETRIES ? [event.status.activity] : []);
+    const balances = run.events.flatMap(({ event }) => event.type === "status" && event.status.isRunning && event.status.activity?.phase === "retrying" ? [event.status.observerRemaining] : []);
+    expect([...new Set(balances)]).toEqual([2, 1, 0]);
     expect(extra).toHaveLength(2);
     expect(extra.every(activity => activity.maxAttempts === PROVIDER_TRANSIENT_MAX_RETRIES + 2)).toBe(true);
   });

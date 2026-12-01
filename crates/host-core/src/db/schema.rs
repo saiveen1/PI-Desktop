@@ -113,7 +113,10 @@ CREATE TABLE sessions (
   todo_revision INTEGER NOT NULL DEFAULT 0,
   todo_updated_at INTEGER,
   created_at  INTEGER NOT NULL,
-  updated_at  INTEGER NOT NULL
+  updated_at  INTEGER NOT NULL,
+  observer_max_continuations INTEGER CHECK (typeof(observer_max_continuations) = 'integer'
+                                            AND observer_max_continuations BETWEEN 1 AND 100
+                                            OR observer_max_continuations IS NULL)
 );
 CREATE INDEX idx_sessions_updated_id ON sessions(updated_at DESC, id DESC);
 CREATE INDEX idx_sessions_project ON sessions(project_id) WHERE project_id IS NOT NULL;

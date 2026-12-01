@@ -26,7 +26,7 @@ pub use history_mutations::{
 };
 mod model_system;
 mod observer;
-pub use observer::ObserverMode;
+pub use observer::{try_revoke_observer, ObserverMode};
 #[cfg(test)]
 mod observer_tests;
 mod run_diagnostics;
@@ -171,6 +171,8 @@ pub struct SessionSummary {
     /// Explicit consent for this conversation; never an execution permission.
     #[serde(default)]
     pub observer_mode: ObserverMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observer_max_continuations: Option<i64>,
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation_model_keys: Option<Vec<String>>,
@@ -1408,7 +1410,7 @@ pub(crate) const SUMMARY_SELECT: &str =
     "SELECT s.id, s.title, s.last_seq, p.path, s.model_id, s.provider_id, s.mode,
             s.thinking_level, s.permission_mode, s.updated_at, s.created_at,
             EXISTS (SELECT 1 FROM task_runs r WHERE r.session_id = s.id) AS scheduled_run,
-            s.fast_mode, s.deleted_at, s.observer_mode
+            s.fast_mode, s.deleted_at, s.observer_mode, s.observer_max_continuations
      FROM sessions s LEFT JOIN projects p ON p.id = s.project_id";
 
 pub(crate) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionSummary> {
@@ -1429,6 +1431,7 @@ pub(crate) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Sess
         scheduled_run: row.get("scheduled_run")?,
         fast_mode: row.get("fast_mode")?,
         observer_mode: row.get("observer_mode")?,
+        observer_max_continuations: row.get("observer_max_continuations")?,
         worktree: None,
         delegation_model_keys: None,
         delegation_model_approvals: None,
@@ -1627,6 +1630,7 @@ pub fn create_session_with_mode_snapshot(
         permission_mode,
         fast_mode,
         observer_mode,
+        observer_max_continuations: None,
         updated_at: ms_to_ts(now),
         created_at: ms_to_ts(now),
         // The run row that owns this transcript is written after creation.
@@ -2030,6 +2034,7 @@ pub fn fork_session_through(
         fast_mode: source.summary.fast_mode,
         // Consent does not transfer to another conversation.
         observer_mode: ObserverMode::Off,
+        observer_max_continuations: None,
         delegation_model_keys: source.summary.delegation_model_keys,
         delegation_model_approvals: source.summary.delegation_model_approvals,
         persona: source.summary.persona,
@@ -2146,6 +2151,7 @@ pub fn configure_session_with_delegation(
         delegation_model_approvals,
         ConfigureSnapshot::Stored(None),
         None,
+        None,
     )
 }
 
@@ -2175,31 +2181,8 @@ pub fn configure_session_with_mode_snapshot(
         None,
         ConfigureSnapshot::Stored(mode_snapshot_hash),
         None,
+        None,
     )
-}
-
-/// Revoke consent without configuring the mode, replacing its snapshot or touching a run.
-pub fn try_revoke_observer(db: &Database, id: &str, mode: &str) -> Result<Option<SessionSummary>> {
-    if id.starts_with("remote:") || id.starts_with("native-pi:") || id.starts_with("native:") {
-        return Ok(None);
-    }
-    let tx = db.conn().unchecked_transaction()?;
-    let changed = tx.execute(
-        "UPDATE sessions SET observer_mode = 'off', updated_at = ?3
-         WHERE id = ?1 AND mode = ?2 AND observer_mode IN ('guard', 'endless') AND deleted_at IS NULL
-           AND COALESCE(NULLIF(source, ''), 'desktop') = 'desktop'
-           AND NOT EXISTS(SELECT 1 FROM session_import_origins WHERE session_id = ?1)
-           AND NOT EXISTS(SELECT 1 FROM task_runs WHERE session_id = ?1)
-           AND NOT EXISTS(SELECT 1 FROM projects WHERE id = sessions.project_id
-                          AND instr(trim(path), ?4) = 1)",
-        params![id, mode, now_ms(), crate::db::REMOTE_PROJECT_PREFIX],
-    )?;
-    if changed == 0 {
-        return Ok(None);
-    }
-    let session = session_summary(db, id)?;
-    tx.commit()?;
-    Ok(session)
 }
 
 pub enum ConfigureSnapshot<'a> {
@@ -2223,6 +2206,7 @@ pub fn configure_session_with_delegation_and_mode_snapshot(
     delegation_model_approvals: Option<Option<&crate::session_delegation::ModelApprovals>>,
     snapshot: ConfigureSnapshot<'_>,
     observer_mode: Option<ObserverMode>,
+    observer_max_continuations: Option<Option<i64>>,
 ) -> Result<Option<SessionSummary>> {
     if !(is_valid_mode(mode) || mode == "chat") {
         return Err(anyhow!("mode must be a valid mode id"));
@@ -2244,13 +2228,12 @@ pub fn configure_session_with_delegation_and_mode_snapshot(
         permission_mode,
     )?;
     let tx = db.conn().unchecked_transaction()?;
-    if observer_mode.is_some() {
-        crate::session_delegation::ensure_idle(db, id)?;
-    }
     let has_delegation_patch =
         delegation_model_keys.is_some() || delegation_model_approvals.is_some();
-    let previous = if has_delegation_patch {
+    if observer_mode.is_some() || observer_max_continuations.is_some() || has_delegation_patch {
         crate::session_delegation::ensure_idle(db, id)?;
+    }
+    let previous = if has_delegation_patch {
         Some((
             session_summary(db, id)?,
             crate::session_delegation::read(db, id)?,
@@ -2314,7 +2297,8 @@ pub fn configure_session_with_delegation_and_mode_snapshot(
                  thinking_level = COALESCE(?5, thinking_level),
                  permission_mode = COALESCE(?6, permission_mode),
                  fast_mode = COALESCE(?8, fast_mode), mode_snapshot_hash = ?9,
-                 observer_mode = COALESCE(?10, observer_mode), updated_at = ?7
+                 observer_mode = COALESCE(?10, observer_mode), updated_at = ?7,
+                 observer_max_continuations = CASE WHEN ?11 THEN ?12 ELSE observer_max_continuations END
              WHERE id = ?1",
         )?
         .execute(params![
@@ -2327,7 +2311,9 @@ pub fn configure_session_with_delegation_and_mode_snapshot(
             now_ms(),
             fast_mode,
             mode_snapshot_hash,
-            observer_mode
+            observer_mode,
+            observer_max_continuations.is_some(),
+            observer_max_continuations.flatten(),
         ])?;
     if changed == 0 {
         return Ok(None);
@@ -2346,6 +2332,8 @@ pub fn configure_session_with_delegation_and_mode_snapshot(
                     && permission_mode.is_none_or(|value| old.permission_mode == value)
                     && fast_mode.is_none_or(|value| old.fast_mode == value)
                     && observer_mode.is_none_or(|value| old.observer_mode == value)
+                    && observer_max_continuations
+                        .is_none_or(|value| old.observer_max_continuations == value)
             })
         {
             let timestamp =
@@ -5807,6 +5795,7 @@ mod tests {
             scheduled_run: false,
             fast_mode: false,
             observer_mode: ObserverMode::Off,
+            observer_max_continuations: None,
             worktree: None,
             delegation_model_keys: None,
             delegation_model_approvals: None,
@@ -5865,6 +5854,7 @@ mod tests {
             scheduled_run: false,
             fast_mode: false,
             observer_mode: ObserverMode::Off,
+            observer_max_continuations: None,
             worktree: None,
             delegation_model_keys: None,
             delegation_model_approvals: None,
@@ -7153,6 +7143,7 @@ mod tests {
             scheduled_run: false,
             fast_mode: false,
             observer_mode: ObserverMode::Off,
+            observer_max_continuations: None,
             worktree: None,
             delegation_model_keys: None,
             delegation_model_approvals: None,

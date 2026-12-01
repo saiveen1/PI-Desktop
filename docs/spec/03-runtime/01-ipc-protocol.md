@@ -253,6 +253,8 @@ type SessionConfigureRequest = {
   fastMode?: boolean;
   /** Local Observer consent, independent of execution/permission mode. */
   observerMode?: "off" | "endless" | "guard";
+  /** Idle-only session cap: 1–100, null inherits the global cap, omitted preserves. */
+  observerMaxContinuations?: number | null;
   /** Omitted preserves; null inherits global; [] disables delegation. */
   delegationModelKeys?: string[] | null;
   /** Omitted preserves; null clears; keys must belong to the custom pool. */
@@ -287,7 +289,7 @@ does not abort the current main Agent turn, and leaves Plan/Goal locks intact.
 Both modes use existing turn admission; no public IPC turns a decision into a prompt.
 The composer hides this local control for native/remote sessions; the remote
 bridge rejects an explicit Observer field rather than dropping it silently. Global
-`AppSettings.observerGuard` sets the cap and optional transient recovery for both
+`AppSettings.observerGuard` sets the inherited cap and optional transient recovery for both
 modes, plus independent Guard provider/model, effort, prompt, reply bound and deadline.
 Main and renderer validate writes and merge partial preferences without losing
 siblings. Selecting a model does not enable the feature. See

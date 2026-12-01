@@ -1,6 +1,7 @@
 import { observerGuardDiagnostics } from "./observer-guard-diagnostics.js";
 import { observerTranslations } from "./observer-guard-translations.js";
 const en = {
+  sessionLimit: "Limit for this conversation", globalLimit: "Use default ({{limit}})", remaining: "{{remaining}} left", nextAllowance: "{{limit}} next turn",
   interrupted: "Assessment not completed",
   title: "Auto continuation", description: "Automatically continue a reply in conversations where you turn it on.", privacy: "Guard sends only the final reply (up to the input limit) and your reviewer prompt to the selected provider. Review requests may incur charges.",
   model: "Reviewer model", modelHint: "Guard only. Choosing a reviewer does not enable any conversation.", effort: "Reviewer effort", guardOnly: "Guard only.", noModel: "No model selected", unavailable: "Unavailable", configure: "Configure in Behavior settings", draft: "Start a conversation before enabling auto continuation.", saveFailed: "Could not update auto continuation settings.",
@@ -23,6 +24,7 @@ const en = {
 };
 type Copy = typeof en;
 const zhCN: Copy = {
+  sessionLimit: "本会话续跑上限", globalLimit: "使用全局默认（{{limit}}）", remaining: "剩 {{remaining}} 次", nextAllowance: "下次 {{limit}} 次",
   interrupted: "评估未完成",
   title: "自动续跑", description: "在已启用此功能的会话中自动续跑。", privacy: "防护模式只向所选服务商发送最终回复（受输入长度限制）和评审提示词。评审请求可能产生费用。",
   model: "评审模型", modelHint: "仅用于防护模式。选择模型不会启用任何会话的自动续跑。", effort: "评审思考强度", guardOnly: "仅用于防护模式。", noModel: "未选择模型", unavailable: "不可用", configure: "在行为设置中配置", draft: "开始会话后才能启用自动续跑。", saveFailed: "无法更新自动续跑设置。",
@@ -40,6 +42,7 @@ const zhCN: Copy = {
 };
 const zhTW: Copy = {
   ...zhCN, interrupted: "評估未完成", title: "自動續跑", description: "在已啟用此功能的對話中自動續跑。", privacy: "防護模式只向所選服務商傳送最終回覆（受輸入長度限制）和審查提示詞。審查請求可能產生費用。",
+  sessionLimit: "本對話續跑上限", globalLimit: "使用全域預設（{{limit}}）", remaining: "剩 {{remaining}} 次", nextAllowance: "下次 {{limit}} 次",
   model: "審查模型", modelHint: "僅用於防護模式。選擇模型不會啟用任何對話的自動續跑。", effort: "審查思考強度", guardOnly: "僅用於防護模式。", noModel: "未選擇模型", unavailable: "無法使用", configure: "在行為設定中設定", draft: "開始對話後才能啟用自動續跑。", saveFailed: "無法更新自動續跑設定。",
   mode: "模式", off: "關閉", observe: "觀察", guard: "防護", endless: "無盡",
   endlessHint: "無盡模式在符合條件的回覆後自動傳送「繼續」，開啟新一輪，無需審查。額外的主模型請求可能產生費用。",

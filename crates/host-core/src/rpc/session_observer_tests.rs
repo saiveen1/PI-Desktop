@@ -465,3 +465,141 @@ async fn observer_rpc_settings_roundtrip_validate_and_reset_prompt() {
         json!({"maxContinuations":1,"continueOnTransientError":false})
     );
 }
+
+#[tokio::test]
+async fn observer_continuation_limit_round_trips_and_inherits_on_create_fork_and_reset() {
+    let (dir, state) = fixture();
+    let created = call(&state, "session.create", json!({"title":"Cap fixture"}))
+        .await
+        .unwrap();
+    let id = created["session"]["id"].as_str().unwrap();
+    assert!(created["session"].get("observerMaxContinuations").is_none());
+    for limit in [1, 100] {
+        let changed = call(
+            &state,
+            "session.configure",
+            json!({
+                "id":id,"mode":"agent","observerMaxContinuations":limit
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(changed["session"]["observerMaxContinuations"], limit);
+        assert_eq!(changed["session"]["observerMode"], "off");
+    }
+    let preserved = call(&state, "session.configure", json!({"id":id,"mode":"plan"}))
+        .await
+        .unwrap();
+    assert_eq!(preserved["session"]["observerMaxContinuations"], 100);
+    let forked = call(&state, "session.fork", json!({"sessionId":id}))
+        .await
+        .unwrap();
+    assert!(forked["session"].get("observerMaxContinuations").is_none());
+    let child_id = forked["session"]["id"].as_str().unwrap();
+    drop(state);
+    let mut app = AppState::open(dir.path()).unwrap();
+    app.handshook = true;
+    let hits = crate::session_search::search(&app.db, "Cap fixture", 0, 10).unwrap();
+    assert!(hits
+        .hits
+        .iter()
+        .any(|hit| hit.session.id == id && hit.session.observer_max_continuations == Some(100)));
+    let state = Arc::new(Mutex::new(app));
+    for (session_id, expected) in [(id, Some(&json!(100))), (child_id, None)] {
+        let saved = call(&state, "session.get", json!({"id":session_id}))
+            .await
+            .unwrap();
+        assert_eq!(saved["session"].get("observerMaxContinuations"), expected);
+    }
+    let list = call(&state, "session.list", json!({})).await.unwrap();
+    assert!(list["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["id"] == id && row["observerMaxContinuations"] == 100));
+    let reset = call(
+        &state,
+        "session.configure",
+        json!({
+            "id":id,"mode":"plan","observerMaxContinuations":null
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(reset["session"].get("observerMaxContinuations").is_none());
+    drop(state);
+    let reopened = AppState::open(dir.path()).unwrap();
+    assert_eq!(
+        sessions::session_summary(&reopened.db, id)
+            .unwrap()
+            .unwrap()
+            .observer_max_continuations,
+        None
+    );
+}
+
+#[tokio::test]
+async fn observer_continuation_limit_rejects_invalid_and_busy_patches_atomically() {
+    let (_dir, state) = fixture();
+    let created = call(&state, "session.create", json!({"observerMode":"guard"}))
+        .await
+        .unwrap();
+    let id = created["session"]["id"].as_str().unwrap();
+    call(
+        &state,
+        "session.configure",
+        json!({"id":id,"mode":"agent","observerMaxContinuations":5}),
+    )
+    .await
+    .unwrap();
+    for invalid in [
+        json!(-1),
+        json!(0),
+        json!(101),
+        json!(1.5),
+        json!("4"),
+        json!(true),
+        json!([]),
+        json!({}),
+    ] {
+        let error = call(&state, "session.configure", json!({
+            "id":id,"mode":"plan","observerMode":"off","fastMode":true,"observerMaxContinuations":invalid
+        })).await.unwrap_err();
+        assert_eq!(error.data.unwrap()["errorCode"], "INVALID_PARAMS");
+    }
+    state
+        .lock()
+        .await
+        .db
+        .conn()
+        .execute(
+            "INSERT INTO turns(id,session_id,status,started_at) VALUES('running',?1,'running',1)",
+            [id],
+        )
+        .unwrap();
+    for patch in [
+        json!({"id":id,"mode":"agent","observerMaxContinuations":8}),
+        json!({"id":id,"mode":"agent","observerMaxContinuations":null}),
+        json!({"id":id,"mode":"agent","observerMode":"off","observerMaxContinuations":null}),
+    ] {
+        let error = call(&state, "session.configure", patch).await.unwrap_err();
+        assert_eq!(
+            error.data.unwrap()["errorCode"],
+            "PLAN_CONFIGURATION_BLOCKED"
+        );
+    }
+    let saved = call(&state, "session.get", json!({"id":id})).await.unwrap();
+    assert_eq!(saved["session"]["observerMaxContinuations"], 5);
+    assert_eq!(saved["session"]["observerMode"], "guard");
+    assert_eq!(saved["session"]["mode"], "agent");
+    assert_eq!(saved["session"]["fastMode"], false);
+    let revoked = call(
+        &state,
+        "session.configure",
+        json!({"id":id,"mode":"agent","observerMode":"off"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(revoked["session"]["observerMaxContinuations"], 5);
+    assert_eq!(revoked["session"]["observerMode"], "off");
+}

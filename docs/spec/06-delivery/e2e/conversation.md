@@ -5521,7 +5521,12 @@ Build two actual runtimes with identical configuration and different scratch dir
 - **Title:** Endless sends a visible bounded chain of ordinary new turns after settled main Agent replies.
 - **Preconditions:** Opt-in local main Agent chat, deterministic main provider,
   no configured reviewer, isolated profile, and a controllable admission boundary.
-- **Steps:** Send a human message with Endless enabled, limits 1, 3 and 5, and
+- **Steps:** In two local chats inheriting a default of 3, set one composer's
+  limit to 5; switch away and back and verify the other stays at 3. Follow the
+  first chat's remaining allowance on its closed chip after an admitted follow-up
+  and a charged recovery. Entering 0 or 101 must not save; restoring inheritance
+  while idle must affect only that chat and must not send a message.
+  Send a human message with Endless enabled, limits 1, 3 and 5, and
   eligible normal answers (including "done"), with settled tools/retries in at
   least one turn. Inspect live and reopened history. Replay a terminal update,
   reload/restart with persisted markers and follow-up rows, and send a new human

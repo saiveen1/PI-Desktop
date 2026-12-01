@@ -954,6 +954,7 @@ export const api = {
     id: string,
     config: Pick<SessionSummary, "mode" | "providerId" | "modelId"> &
       Partial<Pick<SessionSummary, "thinkingLevel" | "permissionMode" | "fastMode" | "observerMode">> & {
+        observerMaxContinuations?: number | null;
         delegationModelKeys?: string[] | null;
         delegationModelApprovals?: SessionSummary["delegationModelApprovals"] | null;
       },
