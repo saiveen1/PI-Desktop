@@ -21,6 +21,7 @@ export const ptBR = {
   performanceDiagnostics: en.performanceDiagnostics,
   callTrace: callTrace["pt-BR"],
   generatedGallery: {
+    requested: "Imagens solicitadas: {{count}}",
     title: "Imagens geradas",
     succeeded: "{{count}} imagens geradas", succeeded_one: "{{count}} imagem gerada", succeeded_other: "{{count}} imagens geradas",
     timedOut: "{{count}} imagens excederam o tempo", timedOut_one: "{{count}} imagem excedeu o tempo", timedOut_other: "{{count}} imagens excederam o tempo",

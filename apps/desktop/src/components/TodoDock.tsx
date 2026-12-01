@@ -19,37 +19,8 @@ import { useAppStore } from "../stores/app-store";
  * can never disagree about progress.
  */
 
-export type TodoProgress = {
-  /** Short label for the collapsed header, e.g. "2/4 done". */
-  label: string;
-  /** Glyph that carries the same state as the label. */
-  symbol: string;
-  /** First in-progress row, shown beside the label while collapsed. */
-  current: SessionTodo | undefined;
-};
-
-export function todoProgress(
-  todos: readonly SessionTodo[],
-  t: (key: string, options?: Record<string, unknown>) => string,
-): TodoProgress {
-  const completed = todos.filter((todo) => todo.status === "completed").length;
-  const cancelled = todos.filter((todo) => todo.status === "cancelled").length;
-  const denominator = todos.length - cancelled;
-  const current = todos.find((todo) => todo.status === "in_progress");
-  const allCancelled = todos.length > 0 && cancelled === todos.length;
-  const finished = todos.every(
-    (todo) => todo.status === "completed" || todo.status === "cancelled",
-  );
-  return {
-    label: allCancelled
-      ? t("chat.todo.status.cancelled")
-      : finished
-        ? t("chat.todo.completed", { completed, total: denominator })
-        : t("chat.todo.progress", { completed, total: denominator }),
-    symbol: allCancelled ? "\u2298" : finished ? "\u2713" : "\u25d0",
-    current,
-  };
-}
+import { todoProgress } from "../lib/todo-progress";
+export { todoProgress };
 
 function statusSymbol(status: TodoStatus): string {
   switch (status) {

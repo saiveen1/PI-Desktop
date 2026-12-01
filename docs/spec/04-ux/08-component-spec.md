@@ -1081,6 +1081,8 @@ it — both stay inside the run. An ordinary user message ends the run's
 boundary, so a turn left streaming by an earlier crash keeps reading as an
 unknown outcome.
 
+Collapsed tool heads do not serialize argument objects as fallback labels. `Skill` shows the skill ID; `TodoWrite` shows snapshot progress (excluding cancelled items) and the current item; `GenerateImages` shows the requested output count, not a result count. Structured inputs remain inspectable in the expanded row.
+
 Within the process, the `Transcript display` mode decides the grouping.
 `fully-folded` (the default; absent or unknown values use it) forms ordinary
 activity groups from contiguous tool/search/thinking segments between ordinary

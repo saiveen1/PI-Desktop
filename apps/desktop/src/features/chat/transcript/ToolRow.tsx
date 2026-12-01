@@ -159,7 +159,7 @@ function HostToolRow({
     status === "running" ? TOOL_RUNNING_KEYS[action] : TOOL_ACTION_KEYS[action],
   );
   const rawName = getToolDisplayName(message.toolName) || t("chat.tool");
-  const argSummary = getToolSummary(message.toolName, message.toolArgs);
+  const argSummary = getToolSummary(message.toolName, message.toolArgs, t);
   const previewTarget = PREVIEWABLE_ACTIONS.has(action)
     ? getToolPreviewTarget(message.toolArgs, root)
     : null;

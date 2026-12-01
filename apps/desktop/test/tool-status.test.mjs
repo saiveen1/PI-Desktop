@@ -60,6 +60,21 @@ test("tool rows distinguish skipped, interrupted and failed calls without openin
   assert.doesNotMatch(render(done), /Skipped|Interrupted|>Failed</);
 });
 
+test("collapsed tool rows show readable requests without exposing batch arguments", async (t) => {
+  const ssr = await slotSsr(t);
+  const { ToolRow } = await ssr.load("/src/features/chat/transcript/ToolRow.tsx");
+  for (const [toolName, toolArgs, label] of [
+    ["Skill", { id: "pi-desktop/imagegen" }, "pi-desktop/imagegen"],
+    ["TodoWrite", { todos: [{ content: "Reference-only", status: "completed" }, { content: "Compare angles", status: "in_progress" }] }, "1/2 completed · Compare angles"],
+    ["GenerateImages", { items: [{ prompt: "Reference-only", images: ["ref.png"], count: 2 }, { prompt: "Reference-only", count: 2 }] }, "Images requested: 4"],
+  ]) {
+    const html = ssr.render(createElement(ToolRow, { message: message({ toolName, toolArgs, toolStatus: "running", toolResult: undefined }) }));
+    assert.ok(html.includes(`>${label}</span>`), label);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /Reference-only|ref\.png|&quot;id&quot;|&quot;todos&quot;|&quot;items&quot;/);
+  }
+});
+
 test("status classification preserves execution evidence and handles historical result shapes", async (t) => {
   const ssr = await slotSsr(t);
   const { getToolStatus } = await ssr.load("/src/lib/tool-status.ts");

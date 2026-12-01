@@ -1,12 +1,14 @@
 import { SubagentPresenceBar } from "../../../components/SubagentPresenceBar";
+import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { projectSubagentPresence } from "../../../lib/subagent-presence";
 import { requestSubagentStop } from "../../../lib/subagent-stops";
 import { useAppStore } from "../../../stores/app-store";
 
 export function ComposerSubagents({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation();
   const messages = useAppStore(state => state.activeSessionId === sessionId && state.isRunning ? state.messages : null);
-  const items = useMemo(() => messages ? projectSubagentPresence(messages) : [], [messages]);
+  const items = useMemo(() => messages ? projectSubagentPresence(messages, t) : [], [messages, t]);
   if (!items.length) return null;
   return (
     <SubagentPresenceBar

@@ -23,6 +23,7 @@ export const zhTW = {
   callTrace: callTrace["zh-TW"],
   toolObserver,
   generatedGallery: {
+    requested: "請求產生 {{count}} 張圖",
     title: "生成的圖片",
     succeeded: "{{count}} 張生成成功", succeeded_one: "{{count}} 張生成成功", succeeded_other: "{{count}} 張生成成功",
     timedOut: "{{count}} 張逾時", timedOut_one: "{{count}} 張逾時", timedOut_other: "{{count}} 張逾時",

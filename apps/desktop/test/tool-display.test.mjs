@@ -69,6 +69,21 @@ test("builds a single-line bounded hint from the most useful argument", () => {
   );
 });
 
+test("collapsed structured calls summarize intent without echoing their input", () => {
+  const t = (key, values) => `${key}:${JSON.stringify(values ?? {})}`;
+  assert.equal(getToolSummary("functions.Skill", { id: "pi-desktop/imagegen" }, t), "pi-desktop/imagegen");
+  assert.equal(getToolSummary("TodoWrite", { todos: [
+    { content: "Check", status: "completed" }, { content: "Compare", status: "in_progress" },
+    { content: "Skip", status: "cancelled" },
+  ] }, t), 'chat.todo.progress:{"completed":1,"total":2} · Compare');
+  assert.equal(getToolSummary("GenerateImages", { items: [
+    { prompt: "private", count: 2, images: ["ref.png"] }, { prompt: "other" },
+  ] }, t), 'generatedGallery.requested:{"count":3}');
+  assert.equal(getToolSummary("GenerateImages", { items: [{ count: -1 }] }, t), "Generate Images");
+  assert.equal(getToolSummary("TodoWrite", { todos: [null] }, t), "");
+  assert.equal(getToolSummary("custom", { items: [{ value: "internal" }] }, t), "Custom");
+});
+
 test("reports which argument the row summary already shows", () => {
   assert.equal(getToolSummaryKey("Bash", { command: "ls", timeout: 5 }), "command");
   assert.equal(getToolSummaryKey("Read", { filePath: "/a/b.ts" }), "filePath");

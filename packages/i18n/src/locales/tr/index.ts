@@ -21,6 +21,7 @@ export const tr = {
   performanceDiagnostics: en.performanceDiagnostics,
   callTrace: callTrace.tr,
   generatedGallery: {
+    requested: "İstenen görsel sayısı: {{count}}",
     title: "Oluşturulan görseller",
     succeeded: "{{count}} görsel oluşturuldu", succeeded_one: "{{count}} görsel oluşturuldu", succeeded_other: "{{count}} görsel oluşturuldu",
     timedOut: "{{count}} görsel zaman aşımına uğradı", timedOut_one: "{{count}} görsel zaman aşımına uğradı", timedOut_other: "{{count}} görsel zaman aşımına uğradı",

@@ -29,6 +29,17 @@ function envelope(details) {
 const roles = (blocks) => blocks.map((block) => block.role);
 const byRole = (blocks, role) => blocks.find((block) => block.role === role);
 
+test("expanded structured calls keep the input behind the compact head", () => {
+  for (const [toolName, toolArgs, expected] of [
+    ["Skill", { id: "id-marker" }, "id-marker"],
+    ["TodoWrite", { todos: [{ content: "next-marker", status: "pending" }] }, "next-marker"],
+    ["GenerateImages", { items: [{ prompt: "image-marker", images: ["ref.png"] }] }, "ref.png"],
+  ]) {
+    const blocks = buildToolPresentation({ toolName, toolArgs, toolResult: envelope({ result: "ok" }) }, { hideSummaryArg: true });
+    assert.ok(JSON.stringify(blocks.filter(block => block.role === "input")).includes(expected), toolName);
+  }
+});
+
 test("unwraps the pi-ai envelope exactly once", () => {
   const details = { path: "a.ts", content: "line\n", root: "workspace" };
   assert.deepEqual(toolResultPayload({ toolResult: envelope(details) }), details);

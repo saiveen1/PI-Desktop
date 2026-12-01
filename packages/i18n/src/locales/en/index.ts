@@ -21,6 +21,7 @@ export const en = {
   callTrace: callTrace.en,
   toolObserver,
   generatedGallery: {
+    requested: "Images requested: {{count}}",
     title: "Generated images",
     succeeded: "{{count}} images generated", succeeded_one: "{{count}} image generated", succeeded_other: "{{count}} images generated",
     timedOut: "{{count}} images timed out", timedOut_one: "{{count}} image timed out", timedOut_other: "{{count}} images timed out",

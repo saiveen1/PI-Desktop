@@ -21,6 +21,7 @@ export const es = {
   performanceDiagnostics: en.performanceDiagnostics,
   callTrace: callTrace.es,
   generatedGallery: {
+    requested: "Imágenes solicitadas: {{count}}",
     title: "Imágenes generadas",
     succeeded: "{{count}} imágenes generadas", succeeded_one: "{{count}} imagen generada", succeeded_other: "{{count}} imágenes generadas",
     timedOut: "{{count}} imágenes agotaron el tiempo de espera", timedOut_one: "{{count}} imagen agotó el tiempo de espera", timedOut_other: "{{count}} imágenes agotaron el tiempo de espera",

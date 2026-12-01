@@ -1,3 +1,6 @@
+import { todoProgress, type SummaryTranslate } from "./todo-progress.ts";
+import type { SessionTodo } from "@pi-desktop/shared";
+
 export type ToolAction =
   | "read"
   | "list"
@@ -178,10 +181,34 @@ export function getToolSummaryValue(
   return summaryText((args as Record<string, unknown>)[key]);
 }
 
-export function getToolSummary(toolName: string | undefined, args: unknown) {
+function isTodoItem(value: unknown): value is Pick<SessionTodo, "content" | "status"> {
+  return typeof value === "object" && value !== null && "content" in value && typeof value.content === "string"
+    && "status" in value && (value.status === "pending" || value.status === "in_progress" || value.status === "completed" || value.status === "cancelled");
+}
+
+export function getToolSummary(toolName: string | undefined, args: unknown, t: SummaryTranslate) {
   const action = getToolAction(toolName);
   if (args && typeof args === "object") {
     const record = args as Record<string, unknown>;
+    const name = bareToolName(toolName);
+    if (name === "skill" && typeof record.id === "string") return compact(record.id);
+    if (action === "todo") {
+      if (!Array.isArray(record.todos) || !record.todos.length || !record.todos.every(isTodoItem)) return "";
+      const { label, current } = todoProgress(record.todos, t);
+      return compact([label, current?.content].filter(Boolean).join(" · "));
+    }
+    if (name === "generateimages") {
+      const fallback = getToolDisplayName(toolName);
+      if (!Array.isArray(record.items) || !record.items.length) return fallback;
+      let count = 0;
+      for (const item of record.items) {
+        if (!item || typeof item.prompt !== "string" || !item.prompt.trim()) return fallback;
+        const n = item.count === undefined ? 1 : item.count;
+        if (!Number.isSafeInteger(n) || n < 1 || count + n > 10) return fallback;
+        count += n;
+      }
+      return t("generatedGallery.requested", { count });
+    }
     if (isAskToolName(toolName) && Array.isArray(record.questions)) {
       const first = record.questions[0];
       if (first && typeof first === "object" && !Array.isArray(first)) {
@@ -193,8 +220,6 @@ export function getToolSummary(toolName: string | undefined, args: unknown) {
     }
     const key = getToolSummaryKey(toolName, args);
     if (key) return compact(summaryText(record[key]));
-    const fallback = formatToolValue(record);
-    if (fallback && fallback !== "{}") return compact(fallback);
   }
   if (action === "use") return getToolDisplayName(toolName);
   return "";

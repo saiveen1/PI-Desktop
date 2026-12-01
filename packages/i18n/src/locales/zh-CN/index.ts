@@ -23,6 +23,7 @@ export const zhCN = {
   callTrace: callTrace["zh-CN"],
   toolObserver,
   generatedGallery: {
+    requested: "请求生成 {{count}} 张图",
     title: "生成的图片",
     succeeded: "{{count}} 张生成成功", succeeded_one: "{{count}} 张生成成功", succeeded_other: "{{count}} 张生成成功",
     timedOut: "{{count}} 张超时", timedOut_one: "{{count}} 张超时", timedOut_other: "{{count}} 张超时",

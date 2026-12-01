@@ -1,5 +1,9 @@
 # E2E Scenarios: Conversation and Sessions
 
+## Structured tool summaries
+
+In a synthetic turn, issue a Skill call, two TodoWrite snapshots advancing the current item, and a GenerateImages batch with reference paths and multiple variants. Check the collapsed rows for the skill ID, each snapshot's own progress and the requested image count. No collapsed row prints the input object or claims images were produced. Expand the rows to inspect their inputs; a failed call retains its failure state.
+
 ## E2E-referenced-answer-inspection
 
 Use an isolated local Host and a synthetic model. With sharing disabled a

@@ -2,6 +2,7 @@ import type { UiMessage } from "@pi-desktop/shared";
 import { delegationIdForMessage } from "./subagent-panel";
 import { collectDelegationStatuses, collectDelegationTimings, delegationIsCreating, isDelegationActivityItem, subagentOutcome } from "./subagent-topology";
 import { delegationLifecycleKind, getToolSummary, isDelegationStartTool } from "./tool-display";
+import type { SummaryTranslate } from "./todo-progress";
 import { toolResultPayload } from "./tool-presentation";
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -28,7 +29,7 @@ export function isActiveDelegate(item: SubagentPresenceItem) {
 }
 
 /** Inspect the current root turn only. A steering message does not start a new turn. */
-export function projectSubagentPresence(messages: readonly UiMessage[]): SubagentPresenceItem[] {
+export function projectSubagentPresence(messages: readonly UiMessage[], t: SummaryTranslate): SubagentPresenceItem[] {
   let start = messages.length;
   while (start > 0) {
     const m = messages[--start];
@@ -77,7 +78,7 @@ export function projectSubagentPresence(messages: readonly UiMessage[]): Subagen
       id, agent: text(payload.agent) || text(args.agent) || text(latest?.agentName), status,
       task: text(args.description) || text(args.task),
       detail: text(record(payload.error).message) || text(payload.report) ||
-        (latest?.role === "tool" ? [latest.toolName, getToolSummary(latest.toolName, latest.toolArgs)].filter(Boolean).join(" · ") : text(latest?.content)) || text(snapshot?.lastToolName),
+        (latest?.role === "tool" ? [latest.toolName, getToolSummary(latest.toolName, latest.toolArgs, t)].filter(Boolean).join(" · ") : text(latest?.content)) || text(snapshot?.lastToolName),
       model: text(payload.modelId) || text(assistants.at(-1)?.modelId) || text(args.model),
       startedAt: timings.get(id)?.startedAt ?? count(Date.parse(m.createdAt)), completedAt: timings.get(id)?.completedAt ?? null,
       inputTokens: count(usage.inputTokens) ?? inputTokens, outputTokens: count(usage.outputTokens) ?? outputTokens,

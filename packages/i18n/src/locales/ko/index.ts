@@ -21,6 +21,7 @@ export const ko = {
   performanceDiagnostics: en.performanceDiagnostics,
   callTrace: callTrace.ko,
   generatedGallery: {
+    requested: "이미지 {{count}}장 요청",
     title: "생성된 이미지",
     succeeded: "{{count}}개 생성 완료", succeeded_one: "{{count}}개 생성 완료", succeeded_other: "{{count}}개 생성 완료",
     timedOut: "{{count}}개 시간 초과", timedOut_one: "{{count}}개 시간 초과", timedOut_other: "{{count}}개 시간 초과",
