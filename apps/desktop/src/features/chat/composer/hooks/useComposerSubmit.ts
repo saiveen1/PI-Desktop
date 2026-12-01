@@ -91,10 +91,13 @@ export function useComposerSubmit({
     if (activeSessionId && checkpoint && serializedContent && !sendBlocked) {
       const editor = draft.ref.current;
       const revision = draft.draftRevision(draftKey);
-      showToast(t("chat.sendAfterCompaction"), { variant: "info" });
       let leftSession = false;
-      const unsubscribe = useAppStore.subscribe((state) => { if (state.activeSessionId !== activeSessionId) leftSession = true; });
-      if (!(await checkpoint.wait().finally(unsubscribe))) return;
+      const unsubscribe = useAppStore.subscribe((state) => {
+        if (state.activeSessionId === activeSessionId) return;
+        leftSession = true;
+        if (state.pendingCompactionSend?.sessionId === activeSessionId) state.pendingCompactionSend.cancel();
+      });
+      if (!(await checkpoint.wait(serializedContent, revision).finally(unsubscribe))) return;
       const state = useAppStore.getState();
       if (leftSession || state.activeSessionId !== activeSessionId || state.composerCompactions[activeSessionId] ||
           state.pendingPlans[activeSessionId]?.status === "pending" || draft.ref.current !== editor ||

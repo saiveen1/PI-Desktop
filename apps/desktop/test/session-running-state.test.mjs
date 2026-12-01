@@ -203,7 +203,7 @@ test("manual compaction can publish activity after a completed turn", () => {
   assert.equal(h.indicator(), "selected");
 });
 
-for (const outcome of ["success", "failure", "edited", "switched", "stop", "fallback", "runtime lost"]) {
+for (const outcome of ["success", "failure", "edited", "switched", "dismissed", "resubmitted", "stop", "fallback", "runtime lost"]) {
   test(`composer during manual compaction: ${outcome}`, async () => {
     const h = harness();
     h.status(false);
@@ -217,7 +217,7 @@ for (const outcome of ["success", "failure", "edited", "switched", "stop", "fall
     const composer = h.useComposerSubmit({
       value: snapshot.text, draftKey: "running", activeSessionId: "running", activeFileReferences: [image],
       modelReady: true, sendBlocked: false, localCommandsAllowed: false,
-      invalidateComposerTransforms() {}, t: (key) => key, showToast() {}, queuedPrompts: [],
+      invalidateComposerTransforms() {}, t: (key) => key, showToast: assert.fail, queuedPrompts: [],
       sendPrompt: async (_content, draft, sessionId) => { calls.push([sessionId, draft]); return true; },
       steerPrompt: assert.fail, sendQueuedNow: assert.fail,
       draft: { ref: { current: null }, draftRevision: () => revision, draftSnapshot: () => snapshot,
@@ -225,7 +225,17 @@ for (const outcome of ["success", "failure", "edited", "switched", "stop", "fall
     });
     await composer.submit(true);
     const first = composer.submit();
-    const last = composer.submit();
+    let last = composer.submit();
+    const pending = h.useAppStore.getState().pendingCompactionSend;
+    assert.match(pending.label, /check this/);
+    if (outcome === "dismissed" || outcome === "resubmitted") {
+      pending.cancel();
+      assert.equal(h.useAppStore.getState().pendingCompactionSend, undefined);
+      if (outcome === "resubmitted") {
+        last = composer.submit();
+        pending.cancel(); // A stale row must not cancel the replacement.
+      }
+    }
     h.emit({ type: "compaction_start", reason: "manual" });
     h.emit({ type: "compaction_end", reason: "manual", ok: true,
       ...(outcome === "fallback" ? { fallback: "retained_tail" } : {}) });
@@ -244,7 +254,8 @@ for (const outcome of ["success", "failure", "edited", "switched", "stop", "fall
     if (outcome === "failure") completion.reject(new Error("failed"));
     else completion.resolve({ accepted: true });
     await Promise.all([compact, last]);
-    assert.deepEqual(calls, outcome === "success" ? ["clear", ["running", snapshot]] : []);
+    assert.deepEqual(calls, ["success", "resubmitted"].includes(outcome) ? ["clear", ["running", snapshot]] : []);
+    assert.equal(h.useAppStore.getState().pendingCompactionSend, undefined);
     assert.deepEqual(h.useAppStore.getState().composerCompactions, {});
   });
 }
@@ -254,7 +265,7 @@ test("automatic compaction ignores child and stale completions and never release
   for (const ok of [false, true]) {
     h.emit({ type: "compaction_start", reason: "threshold" });
     const gate = h.useAppStore.getState().composerCompactions.running;
-    const waiting = gate.wait();
+    const waiting = gate.wait("follow-up", 1);
     const end = { type: "compaction_end", reason: "threshold", ok };
     h.emit(end, { parentToolCallId: "child" });
     h.emit(end, { turnId: "previous" });

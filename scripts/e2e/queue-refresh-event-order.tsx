@@ -4,6 +4,8 @@ import { createInstance } from "i18next";
 import { en } from "@pi-desktop/i18n";
 import { IPC, type QueuedTurnSummary } from "@pi-desktop/shared";
 import { ComposerStatus } from "../../apps/desktop/src/features/chat/composer/ComposerStatus";
+import { readComposerDraftRevision } from "../../apps/desktop/src/lib/composer-draft-cache";
+import { beginComposerCompaction } from "../../apps/desktop/src/stores/runtime/composer-compaction";
 import { useAppStore } from "../../apps/desktop/src/stores/app-store";
 
 const i18n = createInstance();
@@ -42,6 +44,19 @@ Object.assign(globalThis, { maintenanceProbe: async () => {
     assert(host.querySelectorAll("[data-testid=queued-prompt]").length === 1 && host.textContent?.includes("second"), "old response cannot restore delivered prompt");
     await store.refreshQueuedPrompts(sessionId); await settle();
     assert(host.querySelectorAll("[data-testid=queued-prompt]").length === 2, "later authoritative refresh still works");
+    useAppStore.setState({ activeSessionId: sessionId });
+    const gate = beginComposerCompaction({ get: useAppStore.getState, set: useAppStore.setState }, sessionId, "event");
+    const waitingSend = gate.wait("review the attachment", readComposerDraftRevision(sessionId));
+    await settle();
+    const row = Array.from(host.querySelectorAll<HTMLElement>("[role=listitem]"))
+      .find(item => item.textContent?.includes("review the attachment"));
+    assert(row?.classList.contains("composer-queued-prompt") && row.querySelector("[role=status]")?.textContent === i18n.t("chat.sendNowPending"), "compaction uses an inline waiting queue row");
+    const cancel = row.querySelector<HTMLButtonElement>("button");
+    assert(cancel?.getAttribute("aria-label") === i18n.t("common.cancel"), "waiting row exposes cancel");
+    cancel.click(); await settle();
+    assert(!row.isConnected && host.querySelectorAll("[role=listitem]").length === 2, "cancel removes only the waiting row");
+    assert(await waitingSend === false && useAppStore.getState().composerCompactions[sessionId] === gate, "cancel withdraws delivery, not compaction");
+    gate.finish(true);
     return { ok: true, reads };
   } finally { root.unmount(); host.remove(); }
 } });

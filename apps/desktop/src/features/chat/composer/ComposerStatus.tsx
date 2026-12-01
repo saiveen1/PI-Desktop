@@ -1,4 +1,5 @@
 import { useAppStore } from "../../../stores/app-store";
+import { draftKeyForSession, readComposerDraftRevision } from "../../../lib/composer-draft-cache";
 import type { TFunction } from "i18next";
 import { TooltipButton } from "../../../components/ui";
 import {
@@ -45,14 +46,29 @@ export function ComposerStatus({
   dismissDroppedDirectories,
 }: ComposerStatusProps) {
   const compacting = useAppStore((s) => !!s.activeSessionId && !!s.composerCompactions?.[s.activeSessionId]);
+  const pendingSend = useAppStore((s) => {
+    const intent = s.pendingCompactionSend;
+    return intent && intent.sessionId === s.activeSessionId &&
+      intent.revision === readComposerDraftRevision(draftKeyForSession(intent.sessionId)) ? intent : undefined;
+  });
   return (
     <>
-      {queuedPrompts.length ? (
+      {queuedPrompts.length || pendingSend ? (
         <div
           className="composer-queued-prompts"
           role="list"
           aria-label={t("chat.queuedPrompts")}
         >
+          {pendingSend ? (
+            <div className="composer-queued-prompt" role="listitem">
+              <span className="composer-queued-prompt-text" title={pendingSend.label}>{pendingSend.label}</span>
+              <span role="status" title={t("chat.sendAfterCompaction")}>{t("chat.sendNowPending")}</span>
+              <TooltipButton type="button" className="composer-queued-prompt-action composer-queued-prompt-remove"
+                tooltip={t("common.cancel")} ariaLabel={t("common.cancel")} onClick={pendingSend.cancel}>
+                <IconX size={13} aria-hidden />
+              </TooltipButton>
+            </div>
+          ) : null}
           {queuedPrompts.map((item) => {
             const label =
               item.content.trim() ||

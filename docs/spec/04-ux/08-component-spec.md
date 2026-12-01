@@ -3634,6 +3634,7 @@ reasoning-level control.
   control and submitted draft are unchanged, an error toast is shown, and Stop
   can be retried. Permission cards whose denial the Host already settled are
   removed; the rest stay pending.
+- During compaction, an explicit Send shows a draft preview and waiting status in the same list above the input, not a toast. This is not a Host queue entry: cancelling the row keeps the draft and does not stop compaction. Editing invalidates the preview; only an unchanged draft can send after success.
 - Stop never clears queued prompts. Removing a row is explicit; the queue itself
   is Host-owned and durable (D386 / ADR 0213, ADR 0265), so a restart restores it
   in delivery order, held until the desktop attaches as the owner.
