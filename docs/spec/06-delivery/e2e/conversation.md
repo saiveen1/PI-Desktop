@@ -4121,6 +4121,9 @@ fixtures are test entry points, not evidence of a candidate pass.
   absolute path. 5) Repeat Windows /C:/ links to project, session-scratch,
   earlier-session scratch and external files with spaces/Unicode/:line:column.
   Try Copy full path/Open/Show in folder; repeat a missing path with a project namesake.
+  Repeat with a file cited from another conversation: use an inline-code basename
+  as the link label and the other project's exact absolute file as its destination.
+  Clicking or right-clicking the label must act only on the destination.
 - **Expected**: Every allowed reference opens the exact file in the existing
   side file view; no path is truncated to its suffix or redirected to the
   same-name file. The Windows Markdown link keeps a valid sanitized address

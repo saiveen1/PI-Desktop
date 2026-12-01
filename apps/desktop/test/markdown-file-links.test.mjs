@@ -50,6 +50,13 @@ test("production Markdown renders document links and preserves click/menu target
   assert.doesNotMatch(html, /\sdownload=/);
   assert.deepEqual(calls, [], "rendering file links does not read files");
 
+  const cited = ssr.render(createElement(Markdown, {
+    source: "[`report.md`](<D:/other project/docs/report.md:12>)",
+  }));
+  assert.match(cited, /<code\b[^>]*>report\.md<\/code>/);
+  assert.ok(cited.includes(encodeURIComponent("D:/other project/docs/report.md:12")));
+  assert.doesNotMatch(cited, /<button\b/, "a code label must not resolve its basename in the current project");
+
   let anchor;
   const menus = [];
   function Probe() {

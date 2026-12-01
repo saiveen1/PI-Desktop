@@ -1691,6 +1691,7 @@ describe("custom system prompt files (issue #542)", () => {
 
     expect(prompt).toContain("You are PI-Desktop");
     expect(prompt).toContain("File references: when citing a real local file, use a Markdown link");
+    expect(prompt).toContain("preserve its known exact local path even in another project");
     expect(prompt).not.toContain("MARKER-XYZ-123");
 
     await runtime.dispose();

@@ -444,6 +444,8 @@ const MarkdownBlockContext = createContext({
 });
 
 const MarkdownBaseDirContext = createContext("");
+// A link's destination, not a filename used as its label, owns every action.
+const MarkdownLinkLabelContext = createContext(false);
 
 /**
  * File references inside one rendered markdown tree share a single menu.
@@ -540,9 +542,10 @@ function InlineCode({
   const baseDir = useContext(MarkdownBaseDirContext);
   const openFileRef = useOpenChatFileRef();
   const openFileMenu = useContext(MarkdownFileMenuContext);
+  const isLinkLabel = useContext(MarkdownLinkLabelContext);
   const text = typeof children === "string" ? children : null;
   const target =
-    text && !className && !text.includes("\n")
+    !isLinkLabel && text && !className && !text.includes("\n")
       ? resolvePreviewTarget(text, root, baseDir)
       : null;
   const fileTitle = usePreviewTitle("file");
@@ -712,7 +715,7 @@ function Anchor({
         rel="noopener noreferrer"
       >
         {isFileLink && <span className="chat-file-link-icon" aria-hidden="true"><IconFileText size={14} /></span>}
-        {children}
+        <MarkdownLinkLabelContext.Provider value={true}>{children}</MarkdownLinkLabelContext.Provider>
       </a>
       <ContextMenu state={contextMenu} onClose={closeContextMenu} />
     </>

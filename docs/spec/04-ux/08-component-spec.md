@@ -2291,6 +2291,9 @@ Single message render — either user (plaintext) or assistant (markdown streami
   such as `.ssh` included. Home paths stay plain. A Markdown link whose destination is an absolute path
   reaches the opener even without a file extension (`/etc/hosts`); the
   extension heuristic only decides which bare prose tokens become chips.
+  A file link cited from another conversation retains its known absolute target.
+  Inline code inside a link is only its label: click, copy path and reveal use
+  the destination, never a second lookup by label in the current project.
   Clicking a chip
    completes the reference through `pi-desktop/fs/resolveRef` — the whole open
    project is searched, its group's folders primary first (ADR 0263) — and opens

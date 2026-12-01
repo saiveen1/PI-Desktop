@@ -543,6 +543,18 @@ test("a slash-prefixed drive Markdown link uses the resolved native path for eve
   assert.ok(calls.toasts.every(([, options]) => options.variant === "success"));
 });
 
+test("a positioned citation from another project copies, opens and reveals the destination", async () => {
+  const path = "D:/other project/docs/report.md";
+  const target = chatLinks.markdownLinkFileTarget(encodeURIComponent(`${path}:12`), "C:/project", undefined);
+  reset({ root: "external", relativePath: "report.md", absolutePath: path, matchedBy: "exact-absolute" });
+  const items = menuFor(target);
+  for (const id of ["copy-full-path", "open-file", "reveal-in-folder"]) await choose(items, id);
+  assert.deepEqual(calls.resolved, [path, path, path]);
+  assert.deepEqual(copied, [path]);
+  assert.deepEqual(calls.files, [[path, undefined, { line: 12, column: undefined }]]);
+  assert.deepEqual(calls.reveals, [[path, "session-1"]]);
+});
+
 test("Open file from a positioned link preserves its source position", async () => {
   reset(projectMatch());
   await choose(menuFor({ path: "a.ts", line: 12, column: 3 }), "open-file");
