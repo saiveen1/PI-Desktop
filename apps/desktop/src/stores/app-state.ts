@@ -144,6 +144,8 @@ export type AppState = import("./slices/session-management-slice").SessionManage
   createProjectDialogRemoteHostKey?: string;
   activeProjectPath?: string;
   projectMeta: Record<string, ProjectMeta>;
+  /** Display-only, verified for this bootstrap; never persisted or used as mutation authority. */
+  projectCaseAliases?: Readonly<Record<string, string>>;
   /** Kept as a flat map for lightweight consumers (Sidebar). */
   projectCollapsed: Record<string, boolean>;
   projectSort: ProjectSort;

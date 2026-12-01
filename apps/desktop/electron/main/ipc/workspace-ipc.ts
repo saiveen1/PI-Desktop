@@ -1,5 +1,6 @@
 import { clipboard } from "electron";
 import { registerSidebarPreferencesIpc } from "./sidebar-preferences-ipc";
+import { verifiedProjectCaseAliases } from "../project-case-aliases";
 import { readComposerClipboardDirectories } from "../composer-clipboard-directories";
 import { referenceComposerFiles } from "../composer-file-references";
 import { importComposerSelection } from "../composer-file-import";
@@ -253,9 +254,15 @@ export function registerWorkspaceIpc({
     void refreshProjectGroups(host);
     return created;
   });
-  handle(IPC.invoke.projectList, async () => {
+  handleWithEvent(IPC.invoke.projectList, async (event, candidates?: unknown) => {
     if (!host) throw new Error("host unavailable");
-    return host.call("projects.list");
+    if (candidates === undefined) return host.call("projects.list");
+    assertMainWindowSender(event);
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== event.sender.getURL()) {
+      throw Object.assign(new Error("Project identity requires the trusted Main top frame"), { errorCode: ErrorCodes.PERMISSION_DENIED });
+    }
+    const listed = await host.call<{ projects: { path: string }[] }>("projects.list");
+    return { ...listed, aliases: await verifiedProjectCaseAliases(listed.projects, candidates) };
   });
   handle(IPC.invoke.projectGroupList, async () => {
     if (!host) throw new Error("host unavailable");

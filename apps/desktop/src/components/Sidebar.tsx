@@ -8,6 +8,7 @@ import { groupSessionsByGroup, prioritizeRunningSessions, visibleGroupedSessionI
 import { SessionOrganizationDialog, type SessionOrganizationTarget } from "../features/sessions/SessionOrganizationDialog";
 import { ProjectFolderReferences } from "../features/sessions/ProjectFolderReferences";
 import { useSidebarProjectCatalog } from "../features/sessions/useSidebarProjectCatalog";
+import { useProjectDisplaySessions } from "../features/sessions/useProjectDisplaySessions";
 import { RemoteProjectGroups } from "./remote/RemoteProjectGroups";
 import { groupRemoteProjectSessions, remoteProjectCollapseKey } from "../lib/remote-project-catalog";
 import { compareProjectGroups } from "../lib/project-order";
@@ -266,7 +267,7 @@ export function Sidebar({
   const { projects: sidebarProjectGroups, refresh: refreshSidebarProjects } = useSidebarProjectCatalog();
   const sessionOrganization = useAppStore(state => state.sessionOrganization);
   const [organizationFor, setOrganizationFor] = useState<SessionOrganizationTarget | null>(null);
-  const sessions = useAppStore((s) => s.sessions);
+  const { sessions } = useProjectDisplaySessions(sidebarProjectGroups);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const selectingSessionId = useAppStore((s) => s.selectingSessionId);
   const workspace = useAppStore((s) => s.workspace);
@@ -844,8 +845,7 @@ export function Sidebar({
     compareSessions,
   ]);
 
-  // Look up project entries by normalized path so session rows can fetch the
-  // workspace name (and any other project metadata) for the hover card.
+  // Hover cards use the same project entries as the visible rows.
   const projectEntriesByPath = useMemo(() => {
     const map = new Map<string, ProjectEntry>();
     for (const entry of projectEntries) map.set(entry.key, entry);

@@ -25,6 +25,12 @@
 - Relocate internal retained paths, metadata keys and path-scoped organization
   catalog/membership keys without changing external paths, stable group IDs,
   remote/temporary scopes, group/label contents, display names or the source profile.
+- Restore both `D:/Code/server` and `D:/Code/Server` and their `research` project
+  in a synthetic Windows fixture. With one verified owner per pair, expect two
+  tabs total. An alias-only display name `jb` must find the canonical research
+  project in Archive with its conversations. Close, reopen and restore without
+  duplicate tabs or session mutations. Case-sensitive siblings and ambiguous
+  owners must remain distinct; canonical per-field preferences win conflicts.
 - Automated path: `node scripts/e2e-sidebar-recovery.mjs`, plus the sidebar backup,
   recovery, bootstrap and offline relocation regression tests.
 

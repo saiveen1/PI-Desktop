@@ -1165,8 +1165,8 @@ export const api = {
     invoke<{ workspace: ProjectWorkspace | null }>(IPC.invoke.projectGet),
   getSidebarPreferences: () => invoke<unknown>(IPC.invoke.sidebarPreferencesGet),
   setSidebarPreferences: (value: unknown) => invoke<void>(IPC.invoke.sidebarPreferencesSet, value),
-  listProjects: () =>
-    invoke<{ projects: ProjectRecord[] }>(IPC.invoke.projectList),
+  listProjects: (candidates?: readonly string[]) =>
+    invoke<{ projects: ProjectRecord[]; aliases?: Record<string, string> }>(IPC.invoke.projectList, ...(candidates ? [candidates] : [])),
   listProjectGroups: () =>
     invoke<{ groups: ProjectGroupRecord[] }>(IPC.invoke.projectGroupList),
   createRemoteProjectGroup: (name: string, hostKey: string, path: string) =>

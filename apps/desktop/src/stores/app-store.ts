@@ -11,6 +11,7 @@ import {
 } from "@pi-desktop/shared";
 import { api } from "../lib/api";
 import { rememberProject } from "../lib/recent-projects";
+import { recoverProjectLayout } from "../lib/project-layout-identity";
 import {
   RETAINED_SESSION_PANE_LIMIT,
   clearSessionPanes,
@@ -329,18 +330,18 @@ export const useAppStore = create<AppState>((set, get) => {
           )
         ).filter((entry): entry is readonly [string, ModelInfo[]] => entry !== null),
       );
+      const layout = await recoverProjectLayout(get, sessions.sessions, api.listProjects);
+      if (generation !== bootstrapGeneration) return;
       const currentWorkspace = project.workspace
-        ? withProjectDisplayName(project.workspace, get().projectMeta)
+        ? withProjectDisplayName(project.workspace, layout.projectMeta)
         : null;
-      const persistedPaths = get().openProjectPaths;
-      // Only explicitly retained tabs are restored. Historical sessions stay
-      // available in Projects, but must not silently reopen a tab that was
-      // intentionally closed.
+      // Historical sessions do not reopen explicitly closed tabs.
+      const persistedPaths = layout.openProjectPaths;
       const openProjectPaths = currentWorkspace?.path
         ? promoteProjectPath(persistedPaths, currentWorkspace.path)
         : persistedPaths;
       const openProjects = openProjectPaths.map((path) =>
-        withProjectDisplayName(projectWorkspaceFromPath(path), get().projectMeta),
+        withProjectDisplayName(projectWorkspaceFromPath(path), layout.projectMeta),
       );
       const hydratedProjects = currentWorkspace
         ? upsertWorkspace(openProjects, currentWorkspace)
@@ -384,7 +385,7 @@ export const useAppStore = create<AppState>((set, get) => {
         providerModels: cachedProviderModels,
         workspace: currentWorkspace,
         activeProjectPath: currentWorkspace?.path,
-        openProjectPaths,
+        ...layout, openProjectPaths,
         openProjects: hydratedProjects,
         onboarding,
         plugins: plugins.plugins,

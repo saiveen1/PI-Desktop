@@ -148,6 +148,8 @@ This edition strengthens the existing framework rather than replacing it.
 - **Adjust the sidebar lists independently.** Fold Pinned, Recent, or Projects
   by clicking its heading, or drag its bottom edge to set its height. Each
   section remembers its own layout when the app reopens.
+  On Windows, verified case variants of a retained project share a tab, and
+  its saved display name remains searchable in Project archive.
 - **Read past folded work in long chats.** At the top of a folded run, one
   upward gesture reaches the preceding reply, or the prompt that started the
   run if there is no preceding reply. Current answers and expandable details

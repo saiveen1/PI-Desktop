@@ -20,6 +20,8 @@ import {
 } from "../components/icons";
 import { loadRecentProjects, type RecentProject } from "../lib/recent-projects";
 import { collectSessionProjects } from "../lib/session-projects";
+import { projectDisplayPath } from "../lib/project-layout-identity";
+import { useProjectDisplaySessions } from "../features/sessions/useProjectDisplaySessions";
 import { normalizeProjectPath } from "../lib/sidebar-session-groups";
 import { ProjectInstructionsDialog } from "../components/ProjectInstructionsDialog";
 import { ProjectMemoryDialog } from "../components/ProjectMemoryDialog";
@@ -62,11 +64,11 @@ export function ProjectsPage() {
   const setPage = useAppStore((s) => s.setPage);
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
   const renameSession = useAppStore((s) => s.renameSession);
-  const sessions = useAppStore((s) => s.sessions);
   const runningSessions = useAppStore((s) => s.runningSessions);
   const showToast = useAppStore((s) => s.showToast);
   const [recents, setRecents] = useState<RecentProject[]>(() => loadRecentProjects());
   const [durableProjects, setDurableProjects] = useState<ProjectGroupRecord[]>([]);
+  const { sourceSessions, sessions, aliases } = useProjectDisplaySessions(durableProjects);
   // The host listing is the slow half of the index; until it settles an empty
   // index means "not loaded yet" rather than "no projects".
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -122,18 +124,18 @@ export function ProjectsPage() {
     return () => {
       canceled = true;
     };
-  }, [sessions]);
+  }, [sourceSessions]);
 
   const items = useMemo(
     () =>
       buildProjectIndex({
         durableProjects,
-        recents,
+        recents: recents.map(project => project.remote ? project : { ...project, path: projectDisplayPath(project.path, aliases) }),
         sessionProjects: collectSessionProjects(sessions),
         workspace,
         projectMeta,
       }),
-    [durableProjects, recents, sessions, workspace, projectMeta],
+    [durableProjects, recents, sessions, aliases, workspace, projectMeta],
   );
 
   const filtered = useMemo(

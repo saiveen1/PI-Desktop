@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 import * as sidebar from "../src/lib/sidebar-preferences.ts";
+import { recoverProjectLayout } from "../src/lib/project-layout-identity.ts";
 import { settleBootstrapRequests } from "../src/lib/bootstrap-result.ts";
 
 const source = await readFile(new URL("../src/stores/app-store.ts", import.meta.url), "utf8");
@@ -41,6 +42,7 @@ test("bootstrap recovers registered project tabs when Chromium state is missing"
       listProjects: async () => ({ projects: [{ path: "/synthetic/alpha" }, { path: "/synthetic/beta" }] }),
     },
     normalizeMode: mode => mode, migrateKeybindingOverrides: value => value,
+    recoverProjectLayout,
     restoreSidebarPreferences: sidebar.restoreSidebarPreferences, sidebarPreferencesState: sidebar.sidebarPreferencesState,
     settleBootstrapRequests, PROTOCOL_VERSION: 11,
     withProjectDisplayName: value => value, projectWorkspaceFromPath: path => ({ path }),

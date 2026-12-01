@@ -889,6 +889,12 @@ visually distinct from list content.
 ### 3.9 Project group contract
 
 Each retained project is one labeled `section` keyed by normalized full path.
+On restore, two local Windows case spellings share a tab only when Main verifies
+they are the same directory as one registered project. The sidebar and Project
+archive use its registered spelling and retain its display preferences. An
+explicit canonical value wins per field, including false and zero. Closing the
+tab does not hide its conversations from the archive. Remote paths, ambiguous
+catalog entries, symlinks and unverified paths do not acquire aliases.
 The header owns project-level controls; the child list owns conversation-level
 controls.
 
