@@ -272,7 +272,7 @@ test('transcript history demand and turn context editing', { timeout: 30000, ski
       assert.deepEqual(result.invalidArgs, { save: true, preview: true, alert: 'Enter a valid JSON object.' });
       assert.deepEqual(result.preview, [['Edited middle thinking'], ['{"path":"model-only.md"}', 'Edited result'], ['Final thinking'], ['**Edited final answer**']]);
       assert.deepEqual(result.pending, { writes: 1, readOnly: true, cancelDisabled: true });
-      assert.deepEqual(result.afterFailure, { text: 'Edited middle text', excluded: true, message: 'This turn or draft exceeds the context editor’s size limit.' });
+      assert.deepEqual(result.afterFailure, { text: 'Edited middle text', excluded: true, message: 'This edit exceeds the context editor’s save limit. Reduce the draft size and try again.' });
       const toolOverlay = { version: 1, toolArgs: { path: 'model-only.md' }, toolResultText: 'Edited result' };
       assert.deepEqual(result.windows, [6, 4, 5].map(length => ({ length, override: toolOverlay })));
       assert.deepEqual(result.original, { final: 'Original final answer', tool: 'Read', status: 'success', result: 'Original tool result' });
@@ -317,7 +317,7 @@ test('transcript history demand and turn context editing', { timeout: 30000, ski
       }
       assert.deepEqual(result.errors, []);
       const target = { sessionId: 'context-edit', anchorMessageId: 'answer' };
-      assert.deepEqual(result.reads, Array.from({ length: 7 }, () => target));
+      assert.deepEqual(result.reads, Array.from({ length: 7 }, () => ({ ...target, view: 'adaptive' })));
       const update = { ...target, expectedRevision: '0', edits: [
         { messageId: 'middle', contextOverride: { version: 1, thinking: 'Edited middle thinking', content: 'Edited middle text', excludeContent: true } },
         { messageId: 'tool', contextOverride: toolOverlay },
@@ -391,6 +391,39 @@ test('transcript history demand and turn context editing', { timeout: 30000, ski
       assert.deepEqual(restored.earlierCut, { prior: true, kept: true, old: true });
       assert.equal(restored.cleared, true);
       assert.deepEqual(restored.writes.map(write => write.excludePreviousTurns), [false, false]);
+    });
+    await t.test('oversized turns load a 64-row directory and save only the selected message', async () => {
+      const result = await evaluate('exercisePagedTurnContext()');
+      assert.deepEqual(result.oversized, { row: 'paged-answer', options: 2, focused: true, range: true,
+        size: 'The selected message exceeds the 8 MiB read limit and cannot be opened or edited here. You can still edit other messages in this turn.',
+        previous: true, next: true, save: true, noFields: true, noCount: true, noPreview: true, globals: false });
+      assert.deepEqual(result.chinese, { label: '要编辑的消息', range: true,
+        size: '所选消息超出 8 MiB 的读取限制，无法在此打开或编辑。你仍可编辑本轮中的其他消息。' });
+      assert.deepEqual(result.pending, { reads: 2, disabled: true, selected: 'paged-answer', loading: true });
+      assert.deepEqual(result.failed, { text: 'The requested context exceeds the editor’s read limit.', row: 'paged-answer', canRetry: true });
+      assert.equal(result.interrupted, true, 'busy → idle must not adopt a response from the interrupted read');
+      assert.deepEqual(result.firstPage, { options: 64, range: true, label: '2. Tool: Read' });
+      assert.equal(result.editableTool, true);
+      assert.deepEqual(result.dirty, { blocked: true, hint: true });
+      assert.equal(result.undone, true);
+      assert.deepEqual(result.previewed, { count: 'Selected message — Included: 1 / Omitted: 0',
+        values: ['{\n  "path": "original.md"\n}', 'Bounded replacement'], dirty: true });
+      assert.deepEqual(result.writeLimit, { text: 'This edit exceeds the context editor’s save limit. Reduce the draft size and try again.',
+        writes: 1, draft: 'Bounded replacement' });
+      const overlay = { version: 1, toolResultText: 'Bounded replacement' };
+      assert.deepEqual(result.saved, { raw: 'Original tool receipt', overlay });
+      const conflict = 'The turn has changed. Copy any changes you want to keep, then close and reopen the editor.';
+      assert.deepEqual(result.staleSave, { text: conflict, draft: 'Draft after external edit', readOnly: true, locked: true });
+      assert.deepEqual(result.staleRevision, { text: conflict, row: 'paged-answer', locked: true });
+      assert.equal(result.staleSession, true, 'late completion must not replace a reopened editor');
+      const target = { sessionId: 'paged-context', anchorMessageId: 'paged-answer' };
+      const first = { offset: 0 }, last = { offset: 64 }, tool = { offset: 0, messageId: 'paged-tool' };
+      assert.deepEqual(result.reads, ['adaptive', first, first, first, last, first, tool, 'adaptive', first, tool,
+        'adaptive', first, 'adaptive', first, 'adaptive'].map(view => ({ ...target, view })));
+      const edit = { ...target, view: tool, expectedRevision: '0', edits: [{ messageId: tool.messageId, contextOverride: overlay }] };
+      assert.deepEqual(result.writes, [edit, edit, { ...edit, expectedRevision: '1', edits: [{ messageId: tool.messageId,
+        contextOverride: { version: 1, toolResultText: 'Draft after external edit' } }] }]);
+      assert.deepEqual(result.errors, []);
     });
   } finally {
     if (socket?.readyState === WebSocket.OPEN) {

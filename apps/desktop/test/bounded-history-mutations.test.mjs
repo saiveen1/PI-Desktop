@@ -11,6 +11,7 @@ const transcript = await import("../src/lib/session-transcript.ts");
 const safety = await import("../src/lib/remote-session-safety.ts");
 const permissions = await import("../src/lib/pending-permissions.ts");
 const smartStop = await import("../src/lib/composer-smart-stop.ts");
+const composerCompaction = await import("../src/stores/runtime/composer-compaction.ts");
 function load(relative, imports, globals = {}) {
   const source = fs.readFileSync(new URL(relative, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } });
@@ -37,6 +38,7 @@ function harness(overrides = {}) {
     i18next: { default: { t: (key) => key } }, "../../lib/api": { api },
     "../../lib/remote-session-safety": safety, "@pi-desktop/shared": {},
     "../../lib/composer-smart-stop": smartStop, "../../lib/pending-permissions": permissions,
+    "../runtime/composer-compaction": composerCompaction,
     "../../lib/session-transcript": transcript, "../../lib/workspace-review": {},
     "../../lib/context-usage": { settleStoppedAssistantMetrics: (message) => message }, "../runtime/transcript-action": {},
   });
@@ -130,6 +132,21 @@ for (const thinkingContext of ["reply", "turn", "keep"]) {
     assert.deepEqual(h.events.find(([method]) => method === "session.editAssistantReply"), ["session.editAssistantReply", input]);
   });
 }
+test("paged edits reject malformed or wider selections before releasing the warm runtime", async () => {
+  const h = ipcHarness();
+  const request = { sessionId: "s", anchorMessageId: "a2", expectedRevision: "v1", edits: [] };
+  const view = { offset: 0, messageId: "a2" };
+  for (const patch of [{ view: null }, { view: "adaptive" }, { view: { offset: -1 } },
+    { view: { offset: 0.5 } }, { view: { ...view, extra: true } }, { view: { ...view, messageId: " " } },
+    { view, restore: true }, { view, excludeHistoryThinking: true },
+    { view, edits: [{ messageId: "a1", contextOverride: null }] }]) {
+    await assert.rejects(h.invoke("sessionEditTurnContext", { ...request, ...patch }), { errorCode: "INVALID_ARGUMENT" });
+  }
+  assert.deepEqual(h.events, []);
+  await h.invoke("sessionGetTurnContext", { sessionId: "s", anchorMessageId: "a2", view: "adaptive" });
+  await h.invoke("sessionEditTurnContext", { ...request, view });
+  assert.deepEqual(h.events.find(([method]) => method === "session.editTurnContext")[1].view, view);
+});
 test("history context options are separately validated and forwarded without changing defaults", async () => {
   const input = { sessionId: "s", anchorMessageId: "a2", expectedRevision: "v1", edits: [] };
   const h = ipcHarness();

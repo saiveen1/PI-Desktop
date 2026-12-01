@@ -22,7 +22,7 @@ or retraction does not delete another prompt. No history array is required.
 
 ### Whole-turn model-context overlays
 
-`session.getTurnContext({ sessionId, anchorMessageId }) -> { snapshot }` reads
+`session.getTurnContext({ sessionId, anchorMessageId, view? }) -> { snapshot }` reads
 the eligible completed turn ending at that anchor under the Host lock. The
 snapshot identifies whether it is the latest turn (`isLatestTurn`) and contains
 original, uncapped top-level assistant/tool rows, their existing context overrides,
@@ -31,7 +31,7 @@ use explicit editor placeholders; canonical results remain complete. Ordinary
 prose is not truncated. Native/remote/imported/scheduled/busy histories are rejected.
 
 `session.editTurnContext({ sessionId, anchorMessageId, expectedRevision, edits,
-restore?, excludeHistoryThinking?, excludePreviousTurns? }) -> { snapshot, updates }` applies a sparse list of desired per-row
+restore?, excludeHistoryThinking?, excludePreviousTurns?, view? }) -> { snapshot, updates }` applies a sparse list of desired per-row
 `contextOverride` objects (or null to restore a row). `restore: true` requires
 an empty edit list and clears this turn's overrides and legacy thinking exclusions.
 The revision covers source content and current overlays; stale edits fail atomically.
@@ -50,8 +50,17 @@ The final answer may be excluded; when included its text must be nonblank.
 Tools preserve their names/IDs/status;
 only context arguments/result text or paired inclusion can change. Unknown fields,
 wrong roles, duplicate/foreign row IDs, and malformed argument objects fail closed.
-The snapshot and edit payload are limited to 8 MiB and 1024 rows, never silently
-truncated. Only override metadata changes; canonical evidence stays intact.
+Without `view`, the snapshot and edit payload retain the 8 MiB / 1024-row limits.
+On read, `view: "adaptive"` first requests the full view. If it cannot fit, the
+Host returns `snapshot.page` with `offset`, `total`, up to 64 ordered `entries`
+(message ID, role, final flag, optional tool name), `selectedMessageId` and
+`oversized`. The selection starts at the final answer. Read another page or detail
+with `view: { offset, messageId? }` (default: first entry on that page).
+`messages` contains only the selected detail, or is empty when it cannot fit.
+Send that selection on edit to change only its row under the whole-turn revision;
+whole-turn restore and history thinking exclusion are not scoped edits. Responses
+stay bounded and no text is silently truncated. Only override metadata changes;
+canonical evidence stays intact.
 Main uses strict drain and acknowledged runtime disposal. See
 [whole-turn context editing](../../adr/whole-turn-context-editing.md).
 

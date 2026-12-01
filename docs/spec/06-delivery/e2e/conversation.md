@@ -2710,7 +2710,11 @@ must keep splitting are covered by `markdown-blocks.test.mjs`.
   tool JSON/result text and the final answer; preview counts before Save. Try
   exclude-all-thinking, final-only, explicit final exclusion and restore.
   Cancel a draft, inject a save failure and navigate during reads/saves.
-  Reopen after each save and capture the next provider request.
+  Reopen after each save and capture the next provider request. Repeat with
+  over 1024 eligible rows, then with an individually oversized tool result:
+  open on the final answer, page to another record, check that the oversized
+  record cannot become a truncated draft, and save a small edit. Reopen and
+  verify the selected override, unchanged source records and stale-save rejection.
   9) Edit a historical turn in the idle source without forking. Check that later
   turns keep their IDs, order and contents. On the latest turn, select the
   history-wide thinking exclusion; cancel once, then save it without changing

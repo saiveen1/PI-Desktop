@@ -681,10 +681,17 @@ export function registerSessionIpc({
       );
     },
   );
-  const turnContextTarget = (input: { sessionId: string; anchorMessageId: string }) => {
+  const turnContextTarget = (input: import("@pi-desktop/shared").GetTurnContextRequest, writing = false) => {
     if (!input || typeof input.sessionId !== "string" || !input.sessionId.trim() ||
         typeof input.anchorMessageId !== "string" || !input.anchorMessageId.trim()) {
       throw Object.assign(new Error("Invalid turn context target"), { errorCode: ErrorCodes.INVALID_ARGUMENT });
+    }
+    const view = input.view;
+    if (view !== undefined && !(view === "adaptive" && !writing) &&
+        (!view || typeof view !== "object" || Array.isArray(view) || !Number.isSafeInteger(view.offset) || view.offset < 0 ||
+          (view.messageId !== undefined && (typeof view.messageId !== "string" || !view.messageId.trim())) ||
+          Object.keys(view).some(key => key !== "offset" && key !== "messageId"))) {
+      throw Object.assign(new Error("Invalid turn context selection"), { errorCode: ErrorCodes.INVALID_ARGUMENT });
     }
     rejectNativeMutation(input.sessionId, "context editing");
     if (input.sessionId.startsWith("remote:")) {
@@ -698,9 +705,12 @@ export function registerSessionIpc({
   });
   handle(IPC.invoke.sessionEditTurnContext, async (input: import("@pi-desktop/shared").EditTurnContextRequest) => {
     if (!host) throw new Error("host unavailable");
-    turnContextTarget(input);
+    turnContextTarget(input, true);
+    const selection = input.view;
     if (typeof input.expectedRevision !== "string" || !input.expectedRevision.trim() ||
         !Array.isArray(input.edits) || input.edits.length > 1024 ||
+        (selection && (input.restore || input.excludeHistoryThinking || input.edits.length > 1 ||
+          (selection.messageId !== undefined && input.edits.some(edit => edit?.messageId !== selection.messageId)))) ||
         (input.restore !== undefined && typeof input.restore !== "boolean") ||
         (input.excludeHistoryThinking !== undefined && typeof input.excludeHistoryThinking !== "boolean") ||
         (input.excludePreviousTurns !== undefined && typeof input.excludePreviousTurns !== "boolean") ||

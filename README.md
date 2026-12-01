@@ -165,8 +165,10 @@ This edition strengthens the existing framework rather than replacing it.
   turns. To start model context at the selected question, choose **Exclude previous
   turns**. Combine it with **Keep only final answer** to keep that question and
   answer without its process. Earlier messages are labeled, not deleted; they
-  remain available for reading and forking. Oversized editing snapshots are
-  refused instead of silently truncated.
+  remain available for reading and forking. When a turn is too large to open in
+  full, the pencil opens its final answer with a paged message list. Select and
+  save one message at a time. A single oversized message is marked unavailable,
+  not truncated, and does not block edits to other messages.
 
 - **Project-scoped groups, colored labels, and deliberate ordering.** Groups
   control placement; multiple labels do not duplicate conversations. Local project

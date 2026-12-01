@@ -4,37 +4,73 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
+mod paging;
+use paging::{full_snapshot, json_size, page_rows, Page, ReadView, Selection, PAGE_SIZE};
+use serde::Serialize;
+
 const MAX_MESSAGES: usize = 1024;
 const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
 const OVERRIDE: &str = "contextOverride";
 const LEGACY: &str = "excludeThinkingFromContext";
 
-#[derive(Deserialize)]
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GetTurnContext {
     session_id: String,
     anchor_message_id: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    view: Option<ReadView>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContextEdit {
     message_id: String,
     context_override: Value,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EditTurnContext {
     session_id: String,
     anchor_message_id: String,
     expected_revision: String,
     edits: Vec<ContextEdit>,
-    #[serde(default)]
-    restore: bool,
-    #[serde(default)]
-    exclude_history_thinking: bool,
-    exclude_previous_turns: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    restore: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    exclude_history_thinking: Option<bool>,
+    // Preserve both omitted and explicit legacy null in the wire-size check.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    exclude_previous_turns: Option<Option<bool>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    view: Option<Selection>,
 }
 
 fn invalid(message: &str) -> anyhow::Error {
@@ -124,21 +160,20 @@ fn validate_override(row: &MessageRecord, overlay: &Value) -> Result<()> {
 
 fn revision(db: &Database, turn: &EditableTurn, session: &str, anchor: &str) -> Result<String> {
     let mut digest = Sha256::new();
-    digest.update(serde_json::to_vec(&(
-        session,
-        anchor,
-        &turn.owner,
-        turn.is_latest,
-    ))?);
+    let mut sink = paging::JsonSink(|bytes: &[u8]| digest.update(bytes));
+    serde_json::to_writer(&mut sink, &(session, anchor, &turn.owner, turn.is_latest))?;
     // A tail draft can opt into a wider write. Bind it to the live file's
     // generation without decoding prior turns just to open the editor.
     if turn.is_latest {
-        digest.update(transcripts::history_generation(db.data_dir(), session)?);
+        std::io::Write::write_all(
+            &mut sink,
+            &transcripts::history_generation(db.data_dir(), session)?,
+        )?;
     }
     // Include every owned row, even those not editable, and its original blocks and open metadata.
     for &i in &turn.members {
-        digest.update(b"\n");
-        digest.update(serde_json::to_vec(&turn.records[i])?);
+        std::io::Write::write_all(&mut sink, b"\n")?;
+        serde_json::to_writer(&mut sink, &turn.records[i])?;
     }
     Ok(hex::encode(digest.finalize()))
 }
@@ -263,9 +298,18 @@ fn project(row: &MessageRecord, final_answer: bool) -> Result<Value> {
     Ok(message)
 }
 
+fn has_answer(row: &MessageRecord) -> bool {
+    blocks(&row.blocks).any(|b| {
+        b["type"] == "text"
+            && b["text"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty())
+    })
+}
+
 fn load_turn(db: &Database, session: &str, anchor: &str) -> Result<EditableTurn> {
     let turn = load_editable_turn(db, session, anchor, false)?;
-    if content(&turn.records[turn.anchor]).trim().is_empty() {
+    if !has_answer(&turn.records[turn.anchor]) {
         return Err(anyhow!(
             "CONFLICT: the selected assistant reply has no final text"
         ));
@@ -301,50 +345,62 @@ fn prompt(turn: &EditableTurn) -> Option<usize> {
         .find(|&i| i < turn.anchor && turn.records[i].user_prompt())
 }
 
-fn snapshot(turn: &EditableTurn, session: &str, anchor: &str, revision: &str) -> Result<Value> {
-    let mut snapshot = json!({
+fn snapshot_header(turn: &EditableTurn, session: &str, anchor: &str, revision: &str) -> Value {
+    json!({
         "sessionId": session, "anchorMessageId": anchor, "revision": revision, "messages": [],
         "isLatestTurn": turn.is_latest,
         "excludePreviousTurns": prompt(turn).is_some_and(|i| turn.records[i].marks_context_boundary()),
-    });
-    let mut size = serde_json::to_vec(&snapshot)?.len();
-    let mut messages = Vec::new();
-    for &i in &turn.members {
-        let row = &turn.records[i];
-        if !eligible(row) {
-            continue;
-        }
-        if messages.len() == MAX_MESSAGES {
-            return Err(size_limit());
-        }
-        let message = project(row, i == turn.anchor)?;
-        size += serde_json::to_vec(&message)?.len() + usize::from(!messages.is_empty());
-        if size > MAX_SNAPSHOT_BYTES {
-            return Err(size_limit());
-        }
-        messages.push(message);
-    }
-    snapshot["messages"] = Value::Array(messages);
-    Ok(snapshot)
+    })
 }
 
 pub fn get_turn_context(db: &Database, request: &GetTurnContext) -> Result<Value> {
+    if json_size(request)? > MAX_SNAPSHOT_BYTES {
+        return Err(size_limit());
+    }
     let session = &request.session_id;
     let anchor = &request.anchor_message_id;
     let turn = load_turn(db, session, anchor)?;
     let revision = revision(db, &turn, session, anchor)?;
-    Ok(json!({"snapshot": snapshot(&turn, session, anchor, &revision)?}))
+    let rows = page_rows(&turn);
+    let header = snapshot_header(&turn, session, anchor, &revision);
+    let snapshot = match &request.view {
+        Some(ReadView::Page(selection)) => {
+            Page::select(&turn, &rows, selection)?.snapshot(&turn, header)?
+        }
+        adaptive => match full_snapshot(&turn, &rows, &header)? {
+            Some(full) => full,
+            None if adaptive.is_none() => return Err(size_limit()),
+            None => {
+                let pos = rows
+                    .binary_search(&turn.anchor)
+                    .map_err(|_| invalid("anchor is not editable"))?;
+                let selection = Selection {
+                    offset: pos / PAGE_SIZE * PAGE_SIZE,
+                    message_id: Some(anchor.clone()),
+                };
+                Page::select(&turn, &rows, &selection)?.snapshot(&turn, header)?
+            }
+        },
+    };
+    Ok(json!({"snapshot": snapshot}))
 }
 
 pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Value> {
+    let restore = request.restore.unwrap_or(false);
+    let exclude_history = request.exclude_history_thinking.unwrap_or(false);
+    if request.view.is_some() && (restore || exclude_history) {
+        return Err(invalid(
+            "scoped saves cannot restore the turn or exclude history thinking",
+        ));
+    }
     if request.expected_revision.trim().is_empty()
-        || (request.restore && (!request.edits.is_empty() || request.exclude_history_thinking))
+        || (restore && (!request.edits.is_empty() || exclude_history))
     {
         return Err(invalid(
             "expectedRevision is required and restore cannot be combined with edits or history exclusion",
         ));
     }
-    if request.edits.len() > MAX_MESSAGES {
+    if request.edits.len() > MAX_MESSAGES || json_size(request)? > MAX_SNAPSHOT_BYTES {
         return Err(size_limit());
     }
     let session = &request.session_id;
@@ -356,7 +412,7 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
             error
         }
     })?;
-    if request.exclude_history_thinking && !turn.is_latest {
+    if exclude_history && !turn.is_latest {
         return Err(anyhow!(
             "CONFLICT: history thinking exclusion requires the latest turn"
         ));
@@ -368,9 +424,32 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
         ));
     }
 
-    if request.exclude_history_thinking {
+    if exclude_history {
         include_history(db, session, &mut turn)?;
     }
+    let rows = page_rows(&turn);
+    let page = request
+        .view
+        .as_ref()
+        .map(|s| Page::select(&turn, &rows, s))
+        .transpose()?;
+    let was_oversized = if let Some(page) = &page {
+        if request
+            .edits
+            .iter()
+            .any(|e| e.message_id != turn.records[page.selected].id)
+        {
+            return Err(invalid("scoped edits must target the selected page entry"));
+        }
+        let header = snapshot_header(&turn, session, anchor, &prior_revision);
+        let oversized = page.snapshot(&turn, header)?["page"]["oversized"] == true;
+        if oversized && !request.edits.is_empty() {
+            return Err(size_limit());
+        }
+        oversized
+    } else {
+        false
+    };
     let mut edits = HashMap::with_capacity(request.edits.len());
     for edit in &request.edits {
         if edit.message_id.trim().is_empty()
@@ -383,6 +462,7 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
     }
     let prompt_edit = request
         .exclude_previous_turns
+        .flatten()
         .map(|enabled| -> Result<_> {
             let index = prompt(&turn)
                 .ok_or_else(|| anyhow!("CONFLICT: turn has no top-level user prompt"))?;
@@ -405,7 +485,7 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
         }
         let edit = if let Some((_, overlay)) = marker {
             Some(overlay)
-        } else if selected && request.restore {
+        } else if selected && restore {
             Some(&Value::Null)
         } else if selected {
             edits.remove(row.id.as_str())
@@ -416,8 +496,7 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
             validate_override(row, overlay)?;
         }
         let base = edit.unwrap_or(&meta(row)[OVERRIDE]);
-        let exclude =
-            request.exclude_history_thinking && i <= turn.anchor && history_thinking(row, base);
+        let exclude = exclude_history && i <= turn.anchor && history_thinking(row, base);
         if edit.is_none() && !exclude {
             continue;
         }
@@ -483,10 +562,9 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
     let final_row = &turn.records[turn.anchor];
     let overlay = &meta(final_row)[OVERRIDE];
     if overlay["excludeContent"] != true
-        && overlay["content"].as_str().map_or_else(
-            || content(final_row).trim().is_empty(),
-            |text| text.trim().is_empty(),
-        )
+        && overlay["content"]
+            .as_str()
+            .map_or_else(|| !has_answer(final_row), |text| text.trim().is_empty())
     {
         return Err(invalid(
             "the final answer must keep nonblank content in context",
@@ -494,7 +572,22 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
     }
     // Project and enforce the byte limit before any write. Revision hashes
     // have fixed length; only the new generation must wait for the splice.
-    let mut snapshot = snapshot(&turn, session, anchor, &prior_revision)?;
+    let header = snapshot_header(&turn, session, anchor, &prior_revision);
+    let snapshot = if let Some(page) = page {
+        let snapshot = page.snapshot(&turn, header)?;
+        if !was_oversized && snapshot["page"]["oversized"] == true {
+            return Err(size_limit());
+        }
+        snapshot
+    } else {
+        full_snapshot(&turn, &rows, &header)?.ok_or_else(size_limit)?
+    };
+    let mut response = json!({});
+    response["snapshot"] = snapshot;
+    response["updates"] = Value::Array(updates);
+    if request.view.is_some() && json_size(&response)? > MAX_SNAPSHOT_BYTES {
+        return Err(size_limit());
+    }
     if let Some(&earliest) = replacements.first() {
         let suffix: HashSet<_> = turn.records[earliest..]
             .iter()
@@ -516,7 +609,7 @@ pub fn edit_turn_context(db: &Database, request: &EditTurnContext) -> Result<Val
             return Err(anyhow!("CONFLICT: canonical turn membership has changed"));
         }
         tx.commit()?;
-        snapshot["revision"] = json!(revision(db, &turn, session, anchor)?);
+        response["snapshot"]["revision"] = json!(revision(db, &turn, session, anchor)?);
     }
-    Ok(json!({"snapshot": snapshot, "updates": updates}))
+    Ok(response)
 }

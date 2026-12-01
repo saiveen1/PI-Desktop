@@ -41,6 +41,9 @@ exclusion and prompt-anchored context boundaries. Fork itself is inherited;
 labeling the excluded prefix and retaining only boundaries present in each
 fork are the local editing behavior. Locally recorded upstream `c2042ae0f`
 has no `editTurnContext` path.
+The adaptive editor extends the hard full-turn limit in `8e9a7c8ac` with a
+paged directory and single-row saves. Locally recorded upstream `62532ce13`
+has no whole-turn editor or matching Host contract.
 See [the ADR](../adr/whole-turn-context-editing.md).
 
 Local `20fe2008a` displayed the saved answer in chat. Local `8e5ef31bc`

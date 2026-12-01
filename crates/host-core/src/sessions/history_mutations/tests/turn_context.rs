@@ -1,6 +1,7 @@
 use super::*;
 
 mod boundary;
+mod paging;
 
 fn read(db: &Database, session: &str, anchor: &str) -> Result<Value> {
     let request = serde_json::from_value(json!({"sessionId":session,"anchorMessageId":anchor}))?;

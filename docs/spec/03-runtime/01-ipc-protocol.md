@@ -1517,8 +1517,10 @@ does not copy turns, notifications, artifacts, scratch data, permission
 grants, or regenerate revisions. The source session remains unchanged.
 Message-scoped Fork uses this option so the child receives its own session id
 and cannot mutate the source runtime. `session/getTurnContext({ sessionId,
-anchorMessageId })` returns the selected completed turn's original/effective
-context. `session/editTurnContext` accepts its `expectedRevision`, per-row
+anchorMessageId, view? })` returns the selected completed turn's original/effective
+context. `view: "adaptive"` may return a paged directory and one selected row;
+`view: { offset, messageId? }` requests a specific page and optional selection.
+`session/editTurnContext` accepts the selection for a scoped save, its `expectedRevision`, per-row
 overrides or restore, and independent `excludePreviousTurns?` and
 `excludeHistoryThinking?` choices, returning the new snapshot and authoritative
 updates. The Host derives the prompt boundary. It shares the strict persistence

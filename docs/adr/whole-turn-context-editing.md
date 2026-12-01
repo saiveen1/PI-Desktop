@@ -61,9 +61,15 @@ removing call/result halves separately would produce invalid model requests.
   available for surviving tools. Modified channels do not reuse their old
   provider signatures. User-edited thinking is labeled ordinary assistant text
   rather than impersonating signed provider reasoning.
-- Context reads and writes are capped at 8 MiB and 1024 rows. Oversized data is
-  rejected rather than partially loaded and silently truncated. Both errors and
-  stale-session completions leave drafts and unrelated panes intact.
+- Keep the 8 MiB and 1024-row limits for full snapshots and bounded edits, not
+  as an admission limit on the turn. Desktop requests an adaptive view: when a
+  full snapshot does not fit, show a 64-entry directory page around the final
+  answer and fetch one selected message at a time. An oversized detail remains
+  listed but unavailable; never truncate it into an editable draft. In this
+  view, previews and edits are local to the selection, not the whole turn.
+  Check the same whole-turn revision even on a single-row save, and do not
+  reconstruct a whole-turn response. Legacy clients retain the original limits.
+  Errors and stale-session completions leave drafts and unrelated panes intact.
 
 ## Compatibility and consequences
 

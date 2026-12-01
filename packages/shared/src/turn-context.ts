@@ -28,16 +28,28 @@ export type TurnContextMessage = {
   legacyExcludeThinking?: boolean;
 };
 
-export type GetTurnContextRequest = { sessionId: string; anchorMessageId: string };
-export type TurnContextSnapshot = GetTurnContextRequest & {
+type TurnContextTarget = { sessionId: string; anchorMessageId: string };
+export type TurnContextSelection = { offset: number; messageId?: string };
+export type GetTurnContextRequest = TurnContextTarget & { view?: "adaptive" | TurnContextSelection };
+export type TurnContextPage = {
+  offset: number;
+  total: number;
+  entries: Pick<TurnContextMessage, "messageId" | "role" | "final" | "toolName">[];
+  selectedMessageId: string;
+  oversized: boolean;
+};
+export type TurnContextSnapshot = TurnContextTarget & {
   revision: string;
   isLatestTurn: boolean;
   /** This turn's own user marker, independent of markers on other turns. */
   excludePreviousTurns: boolean;
   messages: TurnContextMessage[];
+  /** When present, messages contains only the selection (empty if oversized). */
+  page?: TurnContextPage;
 };
 export type TurnContextEdit = { messageId: string; contextOverride: MessageContextOverride | null };
-export type EditTurnContextRequest = GetTurnContextRequest & {
+export type EditTurnContextRequest = TurnContextTarget & {
+  view?: TurnContextSelection;
   expectedRevision: string;
   edits: TurnContextEdit[];
   restore?: boolean;

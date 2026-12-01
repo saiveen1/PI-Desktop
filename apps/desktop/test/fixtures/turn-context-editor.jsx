@@ -527,3 +527,196 @@ export async function exerciseContextBoundary({ root, i18n, message, frame, unti
     marker, reopened, restoreIndependent, restoredStillExcluded, writes, reads, forks,
     branch: { ids: forkMessages.map(row => row.id), marked: flags(forkMessages) } };
 }
+
+export async function exercisePagedTurnContext({ root, i18n, message, frame, until }) {
+  await i18n.changeLanguage('en');
+  const id = 'paged-context', anchor = 'paged-answer', toolId = 'paged-tool';
+  const tool = { ...message(toolId), role: 'tool', toolName: 'Read', toolCallId: 'paged-call', toolStatus: 'success',
+    toolArgs: { path: 'original.md' }, content: 'Original tool receipt' };
+  const rows = [message('paged-prompt'), tool, { ...message(anchor), role: 'assistant' }];
+  // The transcript reading window and editor directory are independent. Only
+  // directory metadata is returned alongside the selected body.
+  const entries = Array.from({ length: 66 }, (_, index) => index === 65
+    ? { messageId: anchor, role: 'assistant', final: true }
+    : index === 1 ? { messageId: toolId, role: 'tool', toolName: 'Read', final: false }
+      : { messageId: `paged-${index}`, role: 'assistant', final: false });
+  const reads = [], writes = [], errors = [];
+  let revision = 0, overlay, readGate, saveError;
+  const snapshot = (view) => {
+    const offset = view === 'adaptive' ? 64 : view.offset;
+    const selectedMessageId = view === 'adaptive' ? anchor : view.messageId ?? entries[offset].messageId;
+    const oversized = selectedMessageId === anchor;
+    const selected = entries.find(row => row.messageId === selectedMessageId);
+    const body = selectedMessageId === toolId
+      ? { content: '', toolArgs: tool.toolArgs, toolResultText: tool.content, override: overlay }
+      : { content: `Original ${selectedMessageId}` };
+    return { sessionId: id, anchorMessageId: anchor, revision: String(revision), isLatestTurn: true, excludePreviousTurns: false,
+      page: { offset, total: entries.length, entries: entries.slice(offset, offset + 64), selectedMessageId, oversized },
+      messages: oversized ? [] : [{ ...selected, ...body, hasThinking: false }] };
+  };
+  window.piDesktop = { invoke: async (channel, input) => {
+    if (channel === IPC.invoke.sessionGetTurnContext) {
+      reads.push(input);
+      const gate = readGate;
+      readGate = null;
+      const code = gate && await gate.promise;
+      if (code) return { ok: false, error: { code, message: 'Synthetic read refusal' } };
+      return { ok: true, data: { snapshot: snapshot(input.view) } };
+    }
+    if (channel === IPC.invoke.sessionEditTurnContext) {
+      writes.push(input);
+      if (saveError || input.expectedRevision !== String(revision)) {
+        return { ok: false, error: { code: saveError ?? 'CONFLICT', message: 'Synthetic save refusal' } };
+      }
+      overlay = input.edits.find(edit => edit.messageId === toolId)?.contextOverride;
+      revision++;
+      return { ok: true, data: { snapshot: snapshot(input.view), updates: input.edits } };
+    }
+    throw Error(`Unexpected ${channel}`);
+  } };
+  const hydrate = (activeSessionId = id) => useAppStore.setState({ page: 'chat', activeSessionId, isRunning: false,
+    messages: activeSessionId === id ? rows.map(row => row.id === toolId ? { ...row, contextOverride: overlay } : row) : [message('other-prompt')],
+    sessions: [{ id, source: 'desktop' }, { id: 'other', source: 'desktop' }], retainedSessionIds: [], retainedTranscripts: {},
+    transcriptViews: {}, sessionHistory: {}, showToast: (text) => errors.push(text) });
+  hydrate();
+  function Conversation() {
+    const active = useAppStore(state => state.activeSessionId);
+    const live = useAppStore(state => state.messages);
+    return <ChatTranscript key={active} sessionId={active} messages={live} isRunning={false} />;
+  }
+  flushSync(() => root.render(<I18nextProvider i18n={i18n}><Conversation /></I18nextProvider>));
+  const form = () => document.querySelector('.turn-context-editor');
+  const picker = () => form().querySelector('select');
+  const button = text => [...form().querySelectorAll('button')].find(node => node.textContent === text);
+  const status = text => [...form().querySelectorAll('[role=status]')].some(node => node.textContent === text);
+  const alert = () => form().querySelector('footer [role=alert]')?.textContent;
+  const toolArgs = () => form().querySelector('[data-context-kind=tool] .turn-context-json');
+  const toolResult = () => form().querySelectorAll('[data-context-kind=tool] textarea')[1];
+  const change = async (field, value) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await frame();
+  };
+  const select = item => {
+    picker().value = item;
+    picker().dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const open = async () => {
+    await until(() => {
+      const edit = document.querySelector(`.message-bubble[data-message-id="${anchor}"]`)?.closest('[role=article]')
+        .querySelector('button[aria-label="Edit context"]');
+      if (!edit || edit.disabled) return false;
+      edit.click();
+      return true;
+    }, 'paged Edit context action did not appear');
+    await until(form, 'paged editor did not open');
+  };
+  const waitSelection = async item => {
+    try {
+      await until(() => !form().hasAttribute('aria-busy') && picker().value === item &&
+        (item !== toolId || toolResult()), `selection did not load: ${item}`);
+    } catch (error) {
+      throw new Error(`${error.message}; current=${picker().value}, disabled=${picker().disabled}, error=${alert()}, reads=${JSON.stringify(reads.map(read => read.view))}`);
+    }
+  };
+  const previous = 'Previous messages', next = 'Next messages', preview = 'Preview selected message';
+
+  await open();
+  const oversized = { row: picker().value, options: picker().options.length, focused: document.activeElement === picker(),
+    range: status('Messages 65–66 of 66'), size: form().querySelector('.turn-context-scroll').textContent,
+    previous: !button(previous).disabled, next: button(next).disabled, save: button('Save').disabled,
+    noFields: !form().querySelector('textarea'), noCount: !form().querySelector('.turn-context-count'), noPreview: !button(preview),
+    globals: Boolean(form().querySelector('header input') || button('Restore originals') || button('Keep only final answer') || button('Exclude this turn’s thinking')) };
+  await i18n.changeLanguage('zh-CN');
+  await until(() => button('上一页消息'), 'paged Chinese labels did not render');
+  const chinese = { label: picker().labels[0].firstElementChild.textContent, range: status('第 65–66 条消息，共 66 条'),
+    size: form().querySelector('.turn-context-scroll').textContent };
+  await i18n.changeLanguage('en');
+  await until(() => button(previous), 'paged English labels did not render');
+
+  const refusal = readGate = Promise.withResolvers();
+  button(previous).click();
+  button(previous).click();
+  await until(() => form().hasAttribute('aria-busy'), 'directory read did not lock the editor');
+  const pending = { reads: reads.length, disabled: picker().disabled && button(previous).disabled && button('Save').disabled,
+    selected: picker().value, loading: status('Loading message…') };
+  refusal.resolve('LIMIT_EXCEEDED');
+  await until(alert, 'directory read error did not render');
+  const failed = { text: alert(), row: picker().value, canRetry: !button(previous).disabled };
+
+  const holdBusy = readGate = Promise.withResolvers();
+  button(previous).click();
+  await until(() => form().hasAttribute('aria-busy'), 'interrupted read did not start');
+  useAppStore.setState({ isRunning: true });
+  useAppStore.setState({ isRunning: false });
+  holdBusy.resolve();
+  await until(() => !form().hasAttribute('aria-busy'), 'busy-interrupted read did not settle');
+  const interrupted = picker().value === anchor && !alert();
+  button(previous).click();
+  await waitSelection('paged-0');
+  const firstPage = { options: picker().options.length, range: status('Messages 1–64 of 66'), label: picker().options[1].textContent.trim() };
+  button(next).click();
+  await waitSelection('paged-64');
+  button(previous).click();
+  await waitSelection('paged-0');
+  select(toolId);
+  await waitSelection(toolId);
+  const editableTool = toolResult().value === tool.content && form().querySelectorAll('[data-context-kind]').length === 1;
+  await change(toolArgs(), '[]');
+  const dirty = { blocked: picker().disabled && button(next).disabled && button('Save').disabled && button(preview).disabled,
+    hint: status('Save or undo your changes before choosing another message. Cancel closes the editor without saving.') };
+  await change(toolArgs(), JSON.stringify(tool.toolArgs, null, 2));
+  const undone = !picker().disabled && !button(next).disabled && button('Save').disabled;
+  await change(toolResult(), 'Bounded replacement');
+  button(preview).click();
+  await frame();
+  const previewed = { count: form().querySelector('.turn-context-count').textContent,
+    values: [...form().querySelectorAll('[data-context-kind] pre')].map(node => node.textContent), dirty: picker().disabled };
+  button(preview).click();
+  await frame();
+  saveError = 'LIMIT_EXCEEDED';
+  form().requestSubmit();
+  form().requestSubmit();
+  await until(alert, 'paged save limit did not render');
+  const writeLimit = { text: alert(), writes: writes.length, draft: toolResult().value };
+  saveError = undefined;
+  button('Save').click();
+  await until(() => !form(), 'bounded save did not close');
+  const savedTool = useAppStore.getState().messages.find(row => row.id === toolId);
+
+  await open();
+  button(previous).click();
+  await waitSelection('paged-0');
+  select(toolId);
+  await waitSelection(toolId);
+  await change(toolResult(), 'Draft after external edit');
+  revision++;
+  button('Save').click();
+  await until(alert, 'save revision conflict did not render');
+  const staleSave = { text: alert(), draft: toolResult().value, readOnly: toolResult().readOnly, locked: button('Save').disabled };
+  button('Cancel').click();
+  await until(() => !form(), 'conflicted draft did not close');
+
+  await open();
+  revision++;
+  button(previous).click();
+  await until(alert, 'read revision conflict did not render');
+  const staleRevision = { text: alert(), row: picker().value, locked: picker().disabled && button('Save').disabled && button(previous).disabled };
+  button('Cancel').click();
+  await until(() => !form(), 'stale editor did not close');
+
+  await open();
+  const holdStale = readGate = Promise.withResolvers();
+  button(previous).click();
+  hydrate('other');
+  hydrate();
+  await until(() => !form(), 'session change did not close pending paged editor');
+  await open();
+  holdStale.resolve();
+  await frame();
+  const staleSession = picker().value === anchor && !alert() && !form().hasAttribute('aria-busy');
+  button('Cancel').click();
+  await until(() => !form(), 'paged editor did not close');
+  return { oversized, chinese, pending, failed, interrupted, firstPage, editableTool, dirty, undone, previewed, writeLimit,
+    saved: { raw: savedTool.content, overlay: savedTool.contextOverride }, staleSave, staleRevision, staleSession, reads, writes, errors };
+}

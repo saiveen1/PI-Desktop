@@ -2375,6 +2375,11 @@ Single message render — either user (plaintext) or assistant (markdown streami
   history is visually distinct and labeled as not sent to the model, even
   while paging through it. It remains readable and forkable. Cancel does not
   change the boundary; clearing and saving it restores the prior context.
+  If the full turn exceeds the editor budget, open a paged message directory
+  on the final answer instead. Load one complete message at a time, distinguish
+  an oversized detail from a failed save, and let users keep browsing past it.
+  Point previews and counts at the selected message and withhold whole-turn
+  shortcuts in this view. Do not discard an unsaved draft on navigation.
   See [whole-turn editor](../../adr/whole-turn-context-editing.md).
   Neither action retries the prompt. Assistant rows never offer Delete. Chips
   render the glyph

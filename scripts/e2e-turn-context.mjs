@@ -1,6 +1,6 @@
 // Candidate Host + production IPC fence/runtime, with synthetic data and provider transport only.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Host, resolveHostBinary } from "./e2e/host.mjs";
@@ -41,6 +41,35 @@ try {
   ]) await host.call("session.appendMessage", { sessionId: id, message });
   const original = originalRows((await get(id)).messages);
   const ipc = transcriptRewriteHarness(host, data);
+  // A large sibling must not block a small final-answer edit or leak into its response.
+  const largeId = (await host.call("session.create", { title: "Large turn fixture", mode: "agent" })).session.id;
+  const target = { sessionId: largeId, anchorMessageId: "final" };
+  const receipt = "x".repeat(4 * 1024 * 1024 + 100);
+  for (const message of [row("prompt", "user", "Inspect"),
+    row("receipt", "tool", receipt, { toolName: "Read", toolCallId: "large-call", toolArgs: {}, toolResult: receipt, toolStatus: "success" }),
+    row("final", "assistant", "Original final")]) {
+    await host.call("session.appendMessage", { sessionId: largeId, message });
+  }
+  const receiptLine = async () => (await readFile(join(data, "sessions", `${largeId}.jsonl`), "utf8"))
+    .split("\n").find(line => line && JSON.parse(line).id === "receipt");
+  const originalReceipt = await receiptLine();
+  assert.ok(originalReceipt);
+  await assert.rejects(ipc.getTurnContext(target), { errorCode: "LIMIT_EXCEEDED" });
+  const opened = (await ipc.getTurnContext({ ...target, view: "adaptive" })).snapshot;
+  assert.deepEqual(opened.messages.map(m => m.messageId), ["final"]);
+  const view = { offset: opened.page.offset, messageId: "final" };
+  const oversized = (await ipc.getTurnContext({ ...target, view: { ...view, messageId: "receipt" } })).snapshot;
+  assert.equal(oversized.page.oversized, true);
+  assert.deepEqual(oversized.messages, []);
+  const edited = await ipc.editTurnContext({ ...target, view, expectedRevision: opened.revision,
+    edits: [{ messageId: "final", contextOverride: { version: 1, content: "Updated final" } }] });
+  assert.deepEqual(edited.updates.map(m => m.messageId), ["final"]);
+  await host.restart();
+  const reopened = (await ipc.getTurnContext({ ...target, view })).snapshot;
+  assert.equal(reopened.messages[0].content, "Original final");
+  assert.equal(reopened.messages[0].override.content, "Updated final");
+  assert.ok(await receiptLine() === originalReceipt, "editing the final answer must not rewrite its sibling tool receipt");
+  console.log("Oversized tool detail isolated; scoped final-answer edit survived restart");
   let { snapshot } = await ipc.getTurnContext({ sessionId: id, anchorMessageId: "a2" });
   assert.deepEqual(snapshot.messages.map(m => m.messageId), ["a1", "t1", "a2"]);
   assert.equal(snapshot.messages.find(m => m.messageId === "t1").toolName, "Read");
