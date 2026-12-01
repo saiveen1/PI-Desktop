@@ -232,11 +232,11 @@ This edition strengthens the existing framework rather than replacing it.
 ### Fixes that matter in daily use
 
 - **Responses stream content preservation.** The local compatibility repair
-  protects meaningful streamed thinking and answers from blank terminal items,
-  including zero-width-only reasoning summaries. Invisible placeholders no longer
-  produce empty thinking disclosures; later real thinking remains visible,
-  while retaining authoritative corrections and refusals. An exact orphan DSML
-  suffix keeps the streamed text and its diagnostic. In chat, recognizable trailing
+  keeps streamed answers and thinking when the final text is blank or contains
+  only invisible placeholders. Visible corrections and explicit refusals still
+  take precedence. Placeholder-only thinking does not create an empty disclosure.
+  An exact orphan DSML suffix keeps the streamed text and its diagnostic.
+  In chat, recognizable trailing
   markup folds into **Protocol details**; tool cards report actual execution.
   See the [diagnosis and limits](docs/maintenance/responses-terminal-content-loss.md);
   previously lost content cannot be recovered by this change.

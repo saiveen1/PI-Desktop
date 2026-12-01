@@ -8,8 +8,9 @@ import {
 } from "./test-support/responses-terminal-fixture.js";
 
 describe("Responses terminal content through a Desktop turn", () => {
-  it.each(["blank", "zero-width", "dsml-tail"])("settles visible content without replaying the sibling tool: %s", async (finalKind) => {
+  it.each(["blank", "zero-width", "dsml-tail"] as const)("settles visible content without replaying the sibling tool: %s", async (finalKind) => {
     const finalThinking = finalKind === "zero-width" ? "\u200b" : " ";
+    const finalAnswer = { blank: "", "zero-width": "\u200b", "dsml-tail": dsmlTail }[finalKind];
     const text = finalKind === "dsml-tail" ? `${answer}\n${dsmlTail}` : answer;
     const requests: string[] = [];
     const events: AgentEventEnvelope["event"][] = [];
@@ -24,7 +25,7 @@ describe("Responses terminal content through a Desktop turn", () => {
       }
       const frames = requests.length === 1 ? [
         ...reasoningFrames(0, reasoning, finalThinking),
-        ...messageFrames(1, text, [{ type: "output_text", text: finalKind === "dsml-tail" ? dsmlTail : "" }]),
+        ...messageFrames(1, text, [{ type: "output_text", text: finalAnswer }]),
         ...toolFrames(2),
       ] : messageFrames(0, "The requested work is complete.", [{ type: "output_text", text: "The requested work is complete." }]);
       response.writeHead(200, { "content-type": "text/event-stream" });

@@ -1305,8 +1305,9 @@ criterion-by-criterion report of what was met and the evidence observed.
   this snapshot: a final reasoning summary containing only whitespace or Unicode
   default-ignorable characters (such as U+200B) cannot overwrite
   meaningful streamed thinking, and meaningful final reasoning content remains a
-  fallback. An empty, missing, or whitespace-only terminal message cannot erase
-  meaningful streamed answer text from the same output item. An orphan DSML
+  fallback. A missing terminal answer, or one with no characters outside whitespace
+  and Unicode default-ignorable characters, cannot erase meaningful streamed text
+  from the same output item. An orphan DSML
   terminal tail preserves the full streamed text, including the diagnostic tail,
   only when it is an exact suffix. Other nonempty revisions, including shorter
   answers, and explicit refusals, including blank refusals, remain authoritative;

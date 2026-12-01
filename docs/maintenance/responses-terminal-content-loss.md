@@ -129,8 +129,10 @@ shared by the Responses adapters, rather than a renderer workaround:
 
 - A blank final summary must not replace meaningful streamed thinking; a
   meaningful final reasoning content field remains a valid fallback.
-- An empty, omitted, or whitespace-only terminal answer must not erase meaningful
-  accumulated answer text from the same output item.
+- A missing terminal answer or one containing only whitespace or Unicode
+  default-ignorable characters must not erase meaningful accumulated answer text
+  from the same output item. A synthetic U+200B terminal reproduced a 55-character
+  streamed answer shrinking to one invisible character before this guard.
 - An orphan DSML terminal tail may preserve an already streamed full answer only
   when it is an exact suffix of that answer. Retain the original tail and diagnostic;
   do not turn markup into executable tools or invent text. The transcript folds

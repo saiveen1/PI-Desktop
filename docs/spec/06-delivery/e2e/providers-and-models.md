@@ -741,7 +741,8 @@ with only Host API controlled. Running-turn configuration remains queued.
   real provider adapter; a runtime fixture exercises the user-facing settlement path.
 - **Steps**: Stream meaningful thinking and answer text, then vary terminal items:
   blank or zero-width-only reasoning summary with meaningful content fallback,
-  empty/missing/blank answer, an exact orphan DSML suffix, a shorter nonempty correction, and explicit
+  empty/missing answer or one containing only whitespace and zero-width placeholders,
+  an exact orphan DSML suffix, a shorter visible correction, and explicit
   refusals including blank refusal. Include structured sibling tools and replay data.
 - **Expected**: Blank terminal fields cannot erase meaningful same-item streamed
   content; meaningful reasoning content is a fallback. The exact DSML suffix keeps
@@ -755,7 +756,7 @@ with only Host API controlled. Running-turn configuration remains queued.
   Quoted/fenced examples are not folded. Copy/export retains the original source.
 - **Automated coverage**: `packages/agent-runtime/src/responses-terminal-content.test.ts`
   and `packages/agent-runtime/src/responses-terminal-content-runtime.test.ts`:
-  27 cases passed through the real adapter and local HTTP runtime fixture.
+  both exercise settlement using the real adapter without live provider requests.
   `assistant-thinking-context.test.ts` also covers two newly generated replies
   after historical exclusions through both Responses and Completions, with
   `high` retained on Responses requests. Renderer tests reject zero-width-only

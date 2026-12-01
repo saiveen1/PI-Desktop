@@ -457,6 +457,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..2b6e6d5a48731a37812cd42740156fe8
          openRouterRouting: model.compat.openRouterRouting ?? {},
          vercelGatewayRouting: model.compat.vercelGatewayRouting ?? detected.vercelGatewayRouting,
 diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
+index 3901bfc4bc6dee0eb45a209dbcbdb59d6c55d054..5fee2bd2ae3a811213a97379690d10086be8d20c 100644
 --- a/dist/api/openai-responses-shared.js
 +++ b/dist/api/openai-responses-shared.js
 @@ -1,3 +1,4 @@
@@ -627,40 +628,43 @@ diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-sha
          }
          else if (event.type === "response.function_call_arguments.done") {
              const slot = getSlot(event.output_index, "toolCall");
-@@ -630,7 +682,10 @@ export async function processResponsesStream(openaiStream, output, stream, model
+@@ -627,10 +681,12 @@ export async function processResponsesStream(openaiStream, output, stream, model
+             const item = event.item;
+             applyMessagePhaseStopReason(item);
+             const slot = getOrCreateSlot(event.output_index, item);
++            // Compatible endpoints may finalize with whitespace or invisible placeholders.
++            const visibleText = /[^\s\p{Default_Ignorable_Code_Point}]/u;
              if (item.type === "reasoning" && slot?.type === "thinking") {
                  const summaryText = item.summary?.map((s) => s.text).join("\n\n") || "";
                  const contentText = item.content?.map((c) => c.text).join("\n\n") || "";
 -                slot.block.thinking = summaryText || contentText || slot.block.thinking;
-+                // Compatible endpoints may finalize with whitespace or invisible placeholders.
-+                // Keep the wire signature below unchanged for provider replay.
-+                const visibleReasoning = /[^\s\p{Default_Ignorable_Code_Point}]/u;
-+                slot.block.thinking = visibleReasoning.test(summaryText) ? summaryText : visibleReasoning.test(contentText) ? contentText : slot.block.thinking;
++                slot.block.thinking = visibleText.test(summaryText) ? summaryText : visibleText.test(contentText) ? contentText : slot.block.thinking;
                  slot.block.thinkingSignature = JSON.stringify(item);
                  reasoningBlocksById.set(item.id, slot.block);
                  stream.push({
-@@ -642,7 +697,18 @@ export async function processResponsesStream(openaiStream, output, stream, model
+@@ -642,8 +698,19 @@ export async function processResponsesStream(openaiStream, output, stream, model
                  outputSlots.delete(event.output_index);
              }
              else if (item.type === "message" && slot?.type === "text") {
 -                slot.block.text = item.content?.map((c) => (c.type === "output_text" ? c.text : c.refusal)).join("") || "";
+-                slot.block.textSignature = encodeTextSignatureV1(item.id, item.phase ?? undefined);
 +                const finalText = item.content?.map((c) => (c.type === "output_text" ? c.text : c.refusal)).join("") || "";
 +                const hasRefusal = item.content?.some((c) => c.type === "refusal");
 +                // Preserve only an observed orphan suffix, never reconstruct or execute a call.
 +                const orphanDsmlTail = /^\s*<(?:｜DSML｜ parameter(?: [^>\r\n]*)?|\/｜DSML｜ (?:parameter|invoke|calls))>/.test(finalText) &&
 +                    /(?:^|\r?\n) {0,3}<\/｜DSML｜ calls>\s*$/.test(finalText) &&
 +                    !/<｜DSML｜ (?:calls|invoke)(?: |>)/.test(finalText);
-+                const preserveStreamed = !hasRefusal && slot.block.text.trim().length > 0 &&
-+                    (!finalText.trim() || (orphanDsmlTail && slot.block.text.endsWith(finalText)));
-+                // Nonempty corrections and explicit refusals remain authoritative, even shorter ones.
++                const preserveStreamed = !hasRefusal && visibleText.test(slot.block.text) &&
++                    (!visibleText.test(finalText) || (orphanDsmlTail && slot.block.text.endsWith(finalText)));
++                // Visible corrections and explicit refusals remain authoritative, even shorter ones.
 +                if (!preserveStreamed)
 +                    slot.block.text = finalText;
--                slot.block.textSignature = encodeTextSignatureV1(item.id, item.phase ?? undefined);
 +                const phase = item.phase ?? parseTextSignature(slot.block.textSignature)?.phase;
 +                slot.block.textSignature = encodeTextSignatureV1(item.id, phase);
                  stream.push({
                      type: "text_end",
-@@ -680,9 +746,25 @@ export async function processResponsesStream(openaiStream, output, stream, model
+                     contentIndex: slot.contentIndex,
+@@ -680,9 +747,25 @@ export async function processResponsesStream(openaiStream, output, stream, model
                  });
                  outputSlots.delete(event.output_index);
              }

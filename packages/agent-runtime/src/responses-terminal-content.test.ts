@@ -48,6 +48,8 @@ describe("Responses terminal content preservation", () => {
     { label: "empty parts", content: [] },
     { label: "empty text", content: [{ type: "output_text" as const, text: "" }] },
     { label: "whitespace", content: [{ type: "output_text" as const, text: " \n" }] },
+    { label: "zero-width space", content: [{ type: "output_text" as const, text: "\u200b" }] },
+    { label: "mixed placeholders", content: [{ type: "output_text" as const, text: " \u200c\u200d\u2060\ufeff" }] },
   ])(
     "retains streamed answer with empty terminal content: $label", async ({ content }) => {
       const { seen, result } = await decode(messageFrames(0, answer, content));
@@ -88,7 +90,7 @@ describe("Responses terminal content preservation", () => {
     },
   );
 
-  it.each(["Done.", "expected result.", "A corrected result, rather than the streamed draft."])(
+  it.each(["Done.", "a\u200db", "expected result.", "A corrected result, rather than the streamed draft."])(
     "accepts a nonempty final revision instead of choosing the longest string: %s", async (text) => {
       const { result } = await decode([
         ...reasoningFrames(0, reasoning, "Checked."),
