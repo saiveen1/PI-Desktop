@@ -70,6 +70,7 @@ const HOST_PROXY_ALLOWED = new Set([
   "todos.get",
   "session.appendMessage",
   "session.appendCompaction",
+  "session.inspectReferencedAnswer", // Embedding host only; never forwarded to host-core.
   "session.callTracePolicy",
   "session.appendCallTrace",
   "session.replaceMessages",
@@ -183,6 +184,14 @@ export class AgentSidecar {
   private delegationApprovalCanceller: DelegationApprovalCanceller | null = null;
   private delegationSnapshotResolver: ((sessionId: string) => Promise<DelegationPolicySnapshot>) | null = null;
   private delegationApprovals = new Map<string, Pick<DelegationApprovalRequest, "sessionId" | "requestId">>();
+  private answerReaders = new Map<string, { turnId: string; read: (params: Record<string, unknown>) => Promise<unknown> }>();
+
+  bindReferencedAnswerReader(sessionId: string, turnId: string, read: (params: Record<string, unknown>) => Promise<unknown>): () => void {
+    const binding = { turnId, read };
+    this.answerReaders.set(sessionId, binding);
+    return () => { if (this.answerReaders.get(sessionId) === binding) this.answerReaders.delete(sessionId); };
+  }
+
   private pluginModelContextReader?: (params: Record<string, unknown>) => Promise<unknown>;
 
   setPluginModelContextReader(reader: (params: Record<string, unknown>) => Promise<unknown>): void {
@@ -241,6 +250,7 @@ export class AgentSidecar {
   private closeTransport(error: Error) {
     if (this.closed) return;
     this.closed = true;
+    this.answerReaders.clear();
     this.unsubscribeHost?.();
     this.unsubscribeHost = null;
     this.unsubscribeHostExit?.();
@@ -374,6 +384,7 @@ export class AgentSidecar {
 
   clearProjectInstructionRoot(sessionId: string): void {
     this.projectInstructionRoots.delete(sessionId.trim());
+    this.answerReaders.delete(sessionId.trim());
   }
 
   setVendorAuthResolver(resolver: VendorAuthResolver): void {
@@ -412,6 +423,7 @@ export class AgentSidecar {
     if (this.closed) return;
     if (this.host && this.host !== host) {
       this.projectInstructionRoots.clear();
+      this.answerReaders.clear();
       for (const controller of this.localToolControllers.values()) controller.abort();
       for (const request of this.delegationApprovals.values()) this.delegationApprovalCanceller?.(request);
     }
@@ -434,6 +446,7 @@ export class AgentSidecar {
     });
     this.unsubscribeHostExit = host.onExit(() => {
       this.projectInstructionRoots.clear();
+      this.answerReaders.clear();
       for (const request of this.delegationApprovals.values()) this.delegationApprovalCanceller?.(request);
       for (const controller of this.localToolControllers.values()) controller.abort();
       this.unsubscribeHost?.();
@@ -555,6 +568,15 @@ export class AgentSidecar {
         if ((method === "session.callTracePolicy" || method === "session.appendCallTrace") &&
             (typeof params.sessionId !== "string" || !this.projectInstructionRoots.has(params.sessionId))) {
           throw Object.assign(new Error("Call trace requires a host-bound session"), { code: -32601 });
+        }
+        if (method === "session.inspectReferencedAnswer") {
+          if (typeof params.sessionId !== "string") throw new Error("Invalid inspection owner");
+          const binding = this.answerReaders.get(params.sessionId);
+          if (!binding || binding.turnId !== params.turnId || !this.projectInstructionRoots.has(params.sessionId)) throw new Error("No active answer inspection");
+          const result = await binding.read(params);
+          if (this.answerReaders.get(params.sessionId) !== binding) throw new Error("Answer inspection expired");
+          this.writeToChild(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\n");
+          return;
         }
         if (method === "todos.get" && (typeof params.sessionId !== "string" || !this.projectInstructionRoots.has(params.sessionId))) {
           throw Object.assign(new Error("Checklist read requires a host-bound session"), { code: -32601 });

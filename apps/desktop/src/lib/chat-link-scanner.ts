@@ -1,3 +1,4 @@
+import { SESSION_LINK_HOST, SESSION_LINK_SCHEME, sessionLinkSpans } from "@pi-desktop/shared";
 import { beginRenderDiagnostic, renderDiagnosticSamplesEnabled } from "./render-diagnostics.ts";
 
 /**
@@ -54,6 +55,7 @@ export type ChatLinkCandidateDispositionResolver = (
   stats: ChatLinkScanStats,
 ) => ChatLinkCandidateDisposition;
 
+const SESSION_LINK_PREFIX = `${SESSION_LINK_SCHEME}://${SESSION_LINK_HOST}/`;
 const PATH_WORD_RE = /^[\p{L}\p{N}_@+./\\-]$/u;
 const TERMINAL_FILE_RE = /\.[A-Za-z0-9]{1,8}(?:[+@-][\p{L}\p{N}_@+-]*)?(?::\d+(?::\d+|-\d+)?|#[lL]\d+(?:-[lL]?\d+)?)?$/u;
 const PROSE_BOUNDARIES = new Set([
@@ -349,21 +351,6 @@ function isCandidateBoundary(text: string, index: number): boolean {
   return !pathWordAt(text, previous) && text[previous] !== "/" && text[previous] !== "\\";
 }
 
-function sessionLinkEnd(text: string, start: number): number {
-  const prefix = "pi-desktop://session/";
-  if (!text.startsWith(prefix, start)) return start;
-  let end = start + prefix.length;
-  const idStart = end;
-  while (end < text.length && end - idStart < 65) {
-    const code = text.charCodeAt(end);
-    if (
-      !((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) ||
-        (code >= 0x30 && code <= 0x39) || code === 0x5f || code === 0x2d)
-    ) break;
-    end += 1;
-  }
-  return end;
-}
 
 function scanAtReference<T>(
   text: string,
@@ -442,7 +429,8 @@ export function scanChatLinkCandidates<T>(
     budget.links < CHAT_LINK_SCAN_LIMITS.maxLinks
   ) {
     const start = index;
-    if (startsHttpUrl(text, index)) {
+    const sessionCandidate = text.startsWith(SESSION_LINK_PREFIX, start);
+    if (sessionCandidate || startsHttpUrl(text, start)) {
       const scanned = scanUrlEnd(text, start, budget, stats);
       if (scanned.exhausted) break;
       if (scanned.overflow) {
@@ -455,7 +443,13 @@ export function scanChatLinkCandidates<T>(
         if (budget.workCodeUnits >= CHAT_LINK_SCAN_LIMITS.maxScanWorkCodeUnits) break;
         continue;
       }
-      const raw = trimUrlPunctuation(text.slice(start, scanned.end));
+      const source = text.slice(start, scanned.end);
+      // Decode only a whole ordinary session link. Scoped or malformed links
+      // must stay literal, not become a session chip plus a path suffix.
+      const sessionSpan = sessionCandidate ? sessionLinkSpans(source)[0] : undefined;
+      const raw = sessionCandidate
+        ? (sessionSpan?.start === 0 && isCandidateBoundary(text, start) ? source.slice(0, sessionSpan.end) : "")
+        : trimUrlPunctuation(source);
       const target = raw ? resolve(raw) : null;
       if (target) {
         candidates.push({ start, end: start + raw.length, raw, target });
@@ -468,20 +462,6 @@ export function scanChatLinkCandidates<T>(
       continue;
     }
 
-    const sessionEnd = sessionLinkEnd(text, index);
-    if (sessionEnd > index) {
-      const length = sessionEnd - index;
-      if (!spend(budget, stats, length, "scan")) break;
-      const raw = text.slice(index, sessionEnd);
-      const target = resolve(raw);
-      if (target) {
-        candidates.push({ start, end: sessionEnd, raw, target });
-        budget.links += 1;
-        stats.linkCount += 1;
-      }
-      index = sessionEnd;
-      continue;
-    }
 
     const currentCode = text.charCodeAt(index);
     const tildePathStart = currentCode === 0x7e &&

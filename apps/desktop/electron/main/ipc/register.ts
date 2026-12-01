@@ -1,3 +1,4 @@
+import { createInspectionAdmission } from "../answer-inspection-grant";
 import { join } from "node:path";
 import { dialog, shell, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from "electron";
 import { err, ErrorCodes, IPC, ok, type LifecycleDialogChoice, type Result } from "@pi-desktop/shared";
@@ -219,6 +220,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
   } = dependencies;
 
 
+  const inspectionAdmission = createInspectionAdmission();
   const ipcHandlers = new Map<string, (...args: any[]) => Promise<any>>();
   const handle = (channel: string, fn: (...args: any[]) => Promise<any>) => {
     const handler = async (...args: any[]) => {
@@ -232,13 +234,14 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     // session is owned by a paired remote host is served over RACP-WS; every
     // other call (and every internal invoke, which never reaches this wrapper)
     // runs the existing local handler byte-for-byte unchanged.
-    ipcMain.handle(channel, async (_event, ...args) =>
+    ipcMain.handle(channel, async (event, ...args) =>
       wrap(async () => {
         const router = getBackendRouter?.();
         if (router) {
           const outcome = await router.route(channel, args);
           if (outcome !== ROUTE_LOCAL) return outcome.value;
         }
+        if (channel === IPC.invoke.agentPrompt) inspectionAdmission.observe(event, getMainWindow()?.webContents, args[0]);
         return handler(...args);
       }),
     );
@@ -470,6 +473,8 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     },
   });
   registerAgentIpc({
+    openAnswerInspection: inspectionAdmission.open,
+    waitForInspectionSettlement: dependencies.waitForTurnSettlement,
     getLocale: getUpdaterLocale,
     compactingSessions,
     registrar,

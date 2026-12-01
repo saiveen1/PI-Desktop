@@ -51,6 +51,11 @@ export function CallTraceSettingsCard({ settings: value, save, disabled, statusC
         disabled={disabled || pending !== undefined || (!value.enabled && !value.rawNextTurn)} busy={pending === "rawNextTurn"}
         onChange={() => void commit("rawNextTurn", !value.rawNextTurn)} />
     </SettingsRow>
+    <SettingsRow title={t("callTrace.allowReferencedInspection")} detail={t("callTrace.referencedInspectionHint")}>
+      <SettingsToggle checked={value.allowReferencedInspection} label={t("callTrace.allowReferencedInspection")}
+        disabled={disabled || pending !== undefined} busy={pending === "allowReferencedInspection"}
+        onChange={() => void commit("allowReferencedInspection", !value.allowReferencedInspection)} />
+    </SettingsRow>
     {numberFields.map(field => <TraceNumberRow key={`${field}:${value[field]}`} field={field} value={value[field]}
       disabled={disabled || pending !== undefined} save={next => commit(field, next)} />)}
     {pending !== undefined && <p className="settings-storage-message" role="status">{t("callTrace.saving")}</p>}

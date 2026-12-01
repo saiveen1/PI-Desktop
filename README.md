@@ -266,7 +266,9 @@ This edition strengthens the existing framework rather than replacing it.
   collapsed approval controls interfering with the composer. Run details can also
   show a local record of model requests, responses and tool calls. Capture is on
   by default; Settings controls capture, entry size, storage budget and optional
-  event capture for the next turn.
+  event capture for the next turn. A separate opt-in lets the local Agent investigate
+  an explicitly referenced answer: it gets a short preview first and requests
+  just the relevant trace entries or fields, not the entire conversation.
 - **Targeted Windows and file-reference fixes.** Resolve bare filenames under an
   explicitly stated Markdown directory and open Git Bash links (`/d/...`) on
   Windows, including the branch copy in an isolated worktree. Runner-child

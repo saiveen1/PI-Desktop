@@ -9,8 +9,10 @@ old request from today's configuration would conceal these differences.
 
 Capture during local agent execution. The runtime observes the provider and
 tool boundaries; Host owns local retention and read authorization. Keep the
-existing prompt-free run summary unchanged. Do not append collected bodies to
-messages, context, ordinary logs, plugin APIs or remote-control responses. An
+existing prompt-free run summary unchanged. Do not automatically append collected
+bodies to messages or context, or expose them in ordinary logs, plugin APIs or
+remote-control responses. [Answer-scoped inspection](answer-scoped-model-inspection.md)
+is the explicit opt-in exception for bounded tool-result excerpts. An
 unavailable or partial observation must not be shown as a complete wire capture.
 Only load the directory on opening a turn's details; read bodies separately.
 

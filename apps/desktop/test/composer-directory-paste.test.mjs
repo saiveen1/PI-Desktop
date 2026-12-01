@@ -4,7 +4,11 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { importComposerBrowserFiles } from "../src/lib/composer-file-import.ts";
-import { FILE_LINES_CLIPBOARD_TYPE } from "@pi-desktop/shared";
+import { splitChatText } from "../src/lib/chat-links.ts";
+import {
+  FILE_LINES_CLIPBOARD_TYPE, formatAnswerTraceLink, formatSessionLink, parseSessionLinks,
+  parseSessionReferenceTargets, parseSessionReferenceTargetToken, serializeComposerFileReferences, sessionLinkSpans,
+} from "@pi-desktop/shared";
 
 function extract(source, name) {
   const tree = ts.createSourceFile("module.ts", source, ts.ScriptTarget.Latest, true);
@@ -19,7 +23,7 @@ function extract(source, name) {
   return result;
 }
 
-function harness(native, { files = [], text = "", items = [], paused, pickerPaused, sourceSessionId = "source", diskBacked = false } = {}) {
+function harness(native, { files = [], text = "", items = [], types = ["Files"], largePasteThreshold = 1000, paused, pickerPaused, sourceSessionId = "source", diskBacked = false } = {}) {
   const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
   const editor = read("../src/features/chat/composer/editor.ts");
   const hook = read("../src/features/chat/composer/hooks/useComposerAttachments.ts");
@@ -31,7 +35,7 @@ function harness(native, { files = [], text = "", items = [], paused, pickerPaus
   const element = { textContent: "before after" };
   const context = {
     inputBlocked: false, attachmentsAllowed: true, activeSessionId,
-    draftKey: sourceSessionId ?? "home", largePasteThreshold: 1000,
+    draftKey: sourceSessionId ?? "home", largePasteThreshold,
     ref: { current: element }, valueRef: { current: element.textContent },
     previousWorkspacePathRef: { current: "/synthetic/project" },
     snapshotReferences: () => [], invalidateComposerTransforms() {},
@@ -47,7 +51,7 @@ function harness(native, { files = [], text = "", items = [], paused, pickerPaus
     importComposerBrowserFiles, pickerInFlight: { current: false },
     formatDroppedDirectoryPath: path => `@"${path}"`,
     editorSelectionRange: () => ({ start: 7, end: 7 }),
-    pasteSessionLinks: () => false, parseSessionLinks: () => [],
+    parseSessionLinks, parseSessionReferenceTargetToken, sessionLinkSpans,
     showErrorToast: error => errors.push(error.message),
     api: {
       getDroppedFilePath: file => diskBacked ? `/synthetic/original/${file.name}` : null,
@@ -77,14 +81,18 @@ function harness(native, { files = [], text = "", items = [], paused, pickerPaus
     useAppStore: { getState: () => ({ activeSessionId, workspace: { path: workspacePath }, sessions: [{ id: "source" }, { id: "created" }] }) },
     materializeDraftSession: async () => { created.push(workspacePath); activeSessionId = "created"; return "created"; },
   };
-  const code = extract(editor, "clipboardFiles") + "\n" + extract(editor, "preferClipboardText") + "\nconst refreshAttachmentInsertion = " + extract(hook, "refreshAttachmentInsertion") + ";\nmodule.exports = { paste: " + extract(hook, "pasteClipboardFiles") + ", drop: " + extract(hook, "attachDroppedItems") + ", pick: " + extract(hook, "pickAndAttach") + " };";
+  const code = extract(editor, "clipboardFiles") + "\n" + extract(editor, "preferClipboardText") +
+    "\nconst refreshAttachmentInsertion = " + extract(hook, "refreshAttachmentInsertion") +
+    ";\nconst sessionChipName = " + extract(hook, "sessionChipName") +
+    ";\nconst pasteSessionLinks = " + extract(hook, "pasteSessionLinks") +
+    ";\nmodule.exports = { paste: " + extract(hook, "pasteClipboardFiles") + ", drop: " + extract(hook, "attachDroppedItems") + ", pick: " + extract(hook, "pickAndAttach") + " };";
   vm.runInNewContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, environment);
   return {
     drafts, errors, writes, imported, transfers, created, nativeReads, textInsertions,
     edit(text) { element.textContent = text; if (activeSessionId === sourceSessionId) revision++; },
     switchSession() { activeSessionId = "other"; },
     switchProject() { workspacePath = "/synthetic/other-project"; },
-    paste: () => environment.module.exports.paste({ currentTarget: element, preventDefault() {}, clipboardData: { files, items, types: ["Files"], getData: type => type === "text/plain" ? text : "" } }),
+    paste: () => environment.module.exports.paste({ currentTarget: element, preventDefault() {}, clipboardData: { files, items, types, getData: type => type === "text/plain" ? text : "" } }),
     drop: () => environment.module.exports.drop(files.map(file => ({ file, path: environment.api.getDroppedFilePath(file), isDirectory: false }))),
     pick: () => environment.module.exports.pick(),
   };
@@ -259,4 +267,26 @@ test("picker completion preserves newer edits in its source draft", async () => 
   await pending;
   assert.deepEqual(run.errors, []);
   assert.equal(run.drafts[0].text, "newer s\ue001ource edits");
+});
+
+test("clipboard paste and send preserve answer scope alongside ordinary session chips", async () => {
+  const answer = formatAnswerTraceLink("source", "reply:2/3");
+  const malformed = `${formatSessionLink("invalid")}/answer/%FF`;
+  const solo = harness(null, { text: answer, types: ["text/plain"], largePasteThreshold: 1 });
+  await solo.paste();
+  assert.deepEqual(solo.textInsertions, [answer], "the scoped URL takes the literal text path");
+  assert.equal(solo.drafts.length, 0, "there is no session chip for a scoped reference");
+
+  const plain = formatSessionLink("other");
+  const text = `${answer} ${malformed} ${plain} `;
+  const mixed = harness(null, { text, types: ["text/plain"] });
+  await mixed.paste();
+  assert.equal(mixed.drafts.length, 1);
+  const draft = mixed.drafts[0];
+  assert.deepEqual(Array.from(draft.references, ({ kind, path }) => [kind, path]), [["session", "other"]]);
+  const serialized = serializeComposerFileReferences(draft.text, draft.references);
+  assert.equal(serialized, `before ${text}after`);
+  assert.deepEqual(parseSessionReferenceTargets(serialized), [{ sessionId: "source", messageId: "reply:2/3" }, { sessionId: "other" }]);
+  assert.deepEqual(splitChatText(serialized, undefined).filter(segment => segment.kind === "target").map(segment => segment.target),
+    [{ kind: "session", sessionId: "other" }], "only the ordinary link becomes a chip in the sent transcript");
 });

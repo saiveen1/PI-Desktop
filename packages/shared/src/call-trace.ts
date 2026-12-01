@@ -1,6 +1,7 @@
 export type CallTraceSettings = {
   enabled: boolean;
   rawNextTurn: boolean;
+  allowReferencedInspection: boolean;
   maxEntryKiB: number;
   quotaMiB: number;
 };
@@ -9,12 +10,12 @@ export const CALL_TRACE_LIMITS = {
   quotaMiB: { min: 1, max: 4096 },
 } as const;
 export const DEFAULT_CALL_TRACE_SETTINGS: Readonly<CallTraceSettings> = Object.freeze({
-  enabled: true, rawNextTurn: false, maxEntryKiB: 256, quotaMiB: 128,
+  enabled: true, rawNextTurn: false, allowReferencedInspection: false, maxEntryKiB: 256, quotaMiB: 128,
 });
 export function isCallTraceSettingsPatch(value: unknown): value is Partial<CallTraceSettings> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   return Object.entries(value).every(([key, v]) => {
-    if (key === "enabled" || key === "rawNextTurn") return typeof v === "boolean";
+    if (key === "enabled" || key === "rawNextTurn" || key === "allowReferencedInspection") return typeof v === "boolean";
     if (key !== "maxEntryKiB" && key !== "quotaMiB") return false;
     const { min, max } = CALL_TRACE_LIMITS[key];
     return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;

@@ -1,11 +1,24 @@
 # E2E Scenarios: Conversation and Sessions
 
+## E2E-referenced-answer-inspection
+
+Use an isolated local Host and a synthetic model. With sharing disabled a
+session link is an ordinary excerpt, not a grant. Enable inspection and paste
+a specific answer reference: the model initially receives only its preview and
+a handle, never a sibling answer or trace body. List entries, then select one
+field of one entry. Assert the selected field first appears in the tool result;
+neither request history nor an unrelated marker appears anywhere on the wire.
+Refuse foreign projects, guessed/stale handles and post-revocation reads. A
+fresh prompt cannot reuse a previous grant, even when the runtime stays warm.
+
 ## E2E-local-call-traces
 
 1. Start an isolated local turn with the default settings. Send a synthetic
    prompt to a fixture provider. Verify a request and response are indexed under
    the durable turn, not attached to its message history. Opening run details
-   loads only the directory; expanding an entry reads just that body.
+   loads only the directory. Each attempt starts collapsed. Expand an attempt
+   and a group of consecutive model responses: neither action reads a body.
+   Opening an individual entry reads only that body; switching attempts closes it.
 2. Arm event capture for the next turn. A later ordinary turn must not inherit
    that flag, even when saving an unrelated setting. Disable collection without
    restarting the session; the next turn succeeds without new diagnostic bodies.

@@ -79,6 +79,7 @@ const shared = load(new URL("../src/features/chat/transcript/shared.tsx", import
   // The usage capsule has its own render contract; this fixture only proves
   // the session-chip graph still loads and renders.
   "./TurnUsageCapsule": { TurnUsageCapsule: () => null },
+  "../../../lib/local-date-time": await import("../src/lib/local-date-time.ts"),
   "../../../hooks/use-preview-target": {
     useOpenChatFileRef: () => () => {},
     useOpenPreviewTarget: () => undefined,

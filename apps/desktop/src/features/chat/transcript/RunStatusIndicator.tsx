@@ -25,7 +25,7 @@ export function RunStatusIndicator({
   const { t, i18n } = useTranslation();
   const [now, setNow] = useState(Date.now);
   const visible = useContext(PortalVisibilityContext);
-  const identity = JSON.stringify([trace?.sessionId, trace?.turnId ?? diagnostics?.turnId, trace?.remote]);
+  const identity = JSON.stringify([trace?.sessionId, trace?.turnId ?? diagnostics?.turnId, trace?.remote, trace?.answerMessageId]);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const open = visible && openFor === identity;
   const [pinned, setPinned] = useState(false);

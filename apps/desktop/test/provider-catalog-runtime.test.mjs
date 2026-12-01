@@ -60,8 +60,11 @@ async function fixtureRuntime() {
 test("trace defaults and validation do not expand partial settings writes", async () => {
   const { runtime } = await fixtureRuntime();
   assert.equal(runtime.normalizeSettings({}).callTrace.enabled, true);
+  assert.equal(runtime.normalizeSettings({ callTrace: { enabled: false } }).callTrace.allowReferencedInspection, false);
   assert.deepEqual(runtime.validateSettingsWrite({ callTrace: { quotaMiB: 3 } }), { callTrace: { quotaMiB: 3 } });
   assert.throws(() => runtime.validateSettingsWrite({ callTrace: { rawNextTurn: "yes" } }));
+  assert.deepEqual(runtime.validateSettingsWrite({ callTrace: { allowReferencedInspection: true } }), { callTrace: { allowReferencedInspection: true } });
+  assert.throws(() => runtime.validateSettingsWrite({ callTrace: { allowReferencedInspection: "true" } }));
 });
 
 for (const modelId of ["catalog-model", "unpublished-model"]) {

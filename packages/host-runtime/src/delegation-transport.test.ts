@@ -35,6 +35,25 @@ it("restricts trace collection to host-bound sessions and never proxies trace re
   await expect(rpc("session.appendCallTrace", target)).rejects.toMatchObject({ code: -32601 });
   expect(forwarded).toEqual(["session.callTracePolicy", "session.appendCallTrace"]);
 });
+it("serves only an active bound answer reader and rejects late evidence after release", async () => {
+  const { sidecar, rpc, forwarded } = fixture();
+  const target = { sessionId: "s", turnId: "turn", handle: "opaque", view: "directory" };
+  const inspect = (patch = {}) => rpc("session.inspectReferencedAnswer", { ...target, ...patch });
+  sidecar.setProjectInstructionRoot("s");
+  await expect(inspect()).rejects.toThrow("No active");
+  const release = sidecar.bindReferencedAnswerReader("s", "turn", async () => ({ entries: [] }));
+  await expect(inspect({ turnId: "previous" })).rejects.toThrow("No active");
+  await expect(inspect({ sessionId: "other" })).rejects.toThrow("No active");
+  await expect(inspect()).resolves.toEqual({ entries: [] });
+  let started!: () => void, finish!: () => void;
+  const reading = new Promise<void>(r => { started = r; });
+  const close = sidecar.bindReferencedAnswerReader("s", "turn", () => new Promise(r => { finish = () => r("private"); started(); }));
+  release(); // Removing an obsolete binding must not disturb its successor.
+  const inFlight = inspect();
+  await reading; close(); finish();
+  await expect(inFlight).rejects.toThrow("expired");
+  expect(forwarded).toEqual([]);
+});
 const request = { sessionId: "s", requestId: "r", providerId: "p", modelId: "m", task: "Review" };
 it("uses the real NDJSON transport for additive metadata and exact selected identity", async () => {
   const { sidecar, rpc, forwarded } = fixture();

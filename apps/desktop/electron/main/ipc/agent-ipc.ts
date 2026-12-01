@@ -5,6 +5,7 @@ import { beginEndlessPrompt, cancelEndlessContinuation } from "../runtime/endles
 import { expandMcpInvocation } from "../composer-mcp";
 import { IPC, ErrorCodes, compactionRecordId, composeMentionPrompt, findSkillMentions, isGlobalPermissionMode, isRpcTimeoutError, modePermissionFor, type AgentEventEnvelope, type AgentPromptRequest, type AgentSteerRequest, type UiMessage, type AgentQueuePushRequest, type AgentStopRequest, type AgentStopSubagentsRequest, type AskToolResolution, type GlobalPermissionMode, type MessageUsage, type PendingInteractiveRequests, type PlanExecutionFinishStatus, type PlanResolveRequest, type PlanResolutionResult, type VoiceOrigin } from "@pi-desktop/shared";
 import type { FinishTurn } from "../runtime/plans";
+import type { createAnswerInspectionGrant } from "../answer-inspection-grant";
 import { modeContinuationOrigin, type ModeRunCoordinator, type PreparedModeTurn } from "../runtime/mode-runs";
 import { toSidecarModeDefinition } from "../runtime/mode-sidecar-definition";
 import { goalPromptMode, goalStartRequested } from "../runtime/goal-start";
@@ -26,6 +27,8 @@ import type { PluginSessionUserMessagePersisted } from "@pi-desktop/plugin-sdk";
 
 export type AgentIpcDependencies = {
   registrar: IpcRegistrar;
+  openAnswerInspection?: (request: AgentPromptRequest, ...args: Parameters<typeof createAnswerInspectionGrant>) => ReturnType<typeof createAnswerInspectionGrant> | undefined;
+  waitForInspectionSettlement?: (sessionId: string, turnId: string) => Promise<void>;
   getLocale: () => string;
   getHost: () => HostProcess | null;
   getSidecar: () => AgentSidecar | null;
@@ -95,6 +98,7 @@ function parseVoiceOrigin(value: unknown): VoiceOrigin | undefined {
 /** Register prompt, agent lifecycle, queue, approval and plan channels. */
 export function registerAgentIpc({
   registrar,
+  openAnswerInspection, waitForInspectionSettlement,
   getLocale,
   getHost,
   getSidecar,
@@ -561,6 +565,12 @@ export function registerAgentIpc({
     // A `pi-desktop://session/<id>` link in the draft becomes a bounded excerpt
     // that travels with this message from now on (issue #1324). A skipped link
     // stays plain text; nothing else about the prompt changes.
+    const inspection = settings?.callTrace?.allowReferencedInspection === true && root && !automatic &&
+      !session.remoteWorkspace && !truncateFromMessageId && truncateBefore === undefined &&
+      !sessionId.startsWith("remote:") && promptMode === "agent" && !preparedMode?.modeTurn && waitForInspectionSettlement &&
+      req.content.includes("pi-desktop://session/")
+      ? openAnswerInspection?.(req, host, sessionId, durableTurnId, () => getHost() === host && getSidecar() === sidecar && isTurnDispatchable(sessionId, durableTurnId))
+      : undefined;
     const sessionReferences = await resolveSessionReferences({
       host,
       logger,
@@ -570,6 +580,8 @@ export function registerAgentIpc({
           ? session.projectPath.trim()
           : undefined,
       content: req.content,
+      currentTurnId: durableTurnId,
+      ...(inspection ? { registerAnswer: inspection.registerAnswer } : {}),
     });
     const modelContent = appendPromptFallbackPaths(
       promptContent,
@@ -602,7 +614,8 @@ export function registerAgentIpc({
         ? {
             attachments: [
               ...preparedAttachments.map((attachment) => attachment.message),
-              ...sessionReferences,
+              // Handles and their lookup instructions are useful only to the live turn.
+              ...(inspection?.available ? sessionReferences.map(({ text: _transient, ...card }) => card) : sessionReferences),
             ],
           }
         : {}),
@@ -667,6 +680,7 @@ export function registerAgentIpc({
     }
 
     let result: { accepted: boolean; turnId: string };
+    let releaseInspection: (() => void) | undefined;
     const isTrustedCompletionNotice =
       sessionMessage?.origin.kind === "completion" &&
       sessionMessage.origin.targetSessionId === req.sessionId &&
@@ -690,6 +704,10 @@ export function registerAgentIpc({
         if (getHost() !== host || getSidecar() !== sidecar || !isTurnDispatchable(req.sessionId, durableTurnId)) throw new Error("Background continuation dispatch expired");
       }
       if (automatic) await chain?.verifyHead(durableTurnId, userMessage.id);
+      if (inspection?.available && waitForInspectionSettlement) {
+        releaseInspection = sidecar.bindReferencedAnswerReader(sessionId, durableTurnId, inspection.read);
+        void waitForInspectionSettlement(sessionId, durableTurnId).then(releaseInspection, releaseInspection);
+      }
       checkAutomatic(durableTurnId);
       result = await sidecar.call<{ accepted: boolean; turnId: string }>(
         "agent.prompt",
@@ -704,6 +722,7 @@ export function registerAgentIpc({
           // Rust. The runtime must not replace it with a provider-local UUID.
           turnId: durableTurnId,
           content: background ? "" : modelContent,
+          ...(releaseInspection ? { referencedAnswerInspection: true } : {}),
           ...(completion ? { backgroundCompletion: completion } : {}),
           ...(mcpExpansion ? { mcpServerIds: mcpExpansion.mcpServerIds, mcpToolNames: mcpExpansion.mcpToolNames } : {}),
           ...(sessionMessage ? { sessionMessage: sessionMessage.origin } : {}),
@@ -739,10 +758,12 @@ export function registerAgentIpc({
           ...(req.permissionMode ? { permissionMode: req.permissionMode } : {}),
         },
       );
+      if (!result.accepted || result.turnId !== durableTurnId) releaseInspection?.();
       if (enabled && result.accepted && result.turnId === durableTurnId && isTurnDispatchable(sessionId, durableTurnId)) {
         chain?.accepted(durableTurnId, automatic);
       } else chain?.cancel();
     } catch (e) {
+      releaseInspection?.();
       if (background) await host.call("backgroundContinuations.fail", { sessionId: req.sessionId, id: background.id }).catch((error: unknown) => logger.app("session", "warn", "Background continuation failure could not be recorded", { data: String(error) }));
       completionNoticeTurns.delete(durableTurnId);
       if (preparedMode?.modeTurn) await modeRuns.abandonTurn(req.sessionId, durableTurnId).catch(() => undefined);

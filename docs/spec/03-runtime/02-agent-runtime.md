@@ -285,6 +285,14 @@ compaction or one-shot provider loops. Decoded provider frames are not network
 packets. Incremental string fragments that cannot be redacted independently are
 omitted from event capture; the bounded assembled text is recorded separately.
 
+With explicit [referenced-answer inspection](../../adr/answer-scoped-model-inspection.md)
+enabled, an admitted direct prompt can expose `InspectReferencedAnswer` for
+this turn only. It accepts a handle from a local answer index or exact-answer
+preview, not session/turn IDs. Start with directory or saved-answer evidence;
+select an entry and JSON pointer only as needed. Each broker result is limited
+to 4 KiB, with at most 12 reads per investigating turn. Handles do not revive
+from stored transcripts, child prompts or warm runtime reuse.
+
 The event clock observes the raw provider stream before the local idle watchdog;
 synthetic timeout/abort errors never masquerade as a recent model update. The
 terminal full `message_update` refreshes the last settled assistant row before

@@ -465,6 +465,8 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
       "callTrace.title",
       "callTrace.enabled",
       "callTrace.rawNextTurn",
+      "callTrace.allowReferencedInspection",
+      "callTrace.referencedInspectionHint",
       "callTrace.maxEntryKiB",
       "callTrace.quotaMiB",
       "settings.developer",

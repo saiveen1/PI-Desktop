@@ -53,12 +53,15 @@ async fn call_trace_partial_settings_and_one_shot_claim_are_atomic() {
     let host = open(dir.path());
     assert_eq!(
         settings(&host).await,
-        json!({"enabled":true,"rawNextTurn":false,"maxEntryKiB":256,"quotaMiB":128})
+        json!({"enabled":true,"rawNextTurn":false,"allowReferencedInspection":false,"maxEntryKiB":256,"quotaMiB":128})
     );
     for bad in [
         json!(null),
         json!([]),
         json!({"rawNextTurn":null}),
+        json!({"allowReferencedInspection":null}),
+        json!({"allowReferencedInspection":"true"}),
+        json!({"allowReferencedInspection":1}),
         json!({"enabled":1}),
         json!({"unknown":false}),
         json!({"maxEntryKiB":0}),
@@ -79,7 +82,11 @@ async fn call_trace_partial_settings_and_one_shot_claim_are_atomic() {
         rpc(&host, "settings.get", json!({})).await.unwrap()["theme"],
         "dark"
     );
-    patch(&host, json!({"rawNextTurn":true,"enabled":false})).await;
+    patch(
+        &host,
+        json!({"rawNextTurn":true,"enabled":false,"allowReferencedInspection":true}),
+    )
+    .await;
     let disabled = turn(&host).await;
     assert_eq!(
         rpc(&host, "session.callTracePolicy", disabled.clone())
@@ -128,7 +135,7 @@ async fn call_trace_partial_settings_and_one_shot_claim_are_atomic() {
     let host = open(dir.path());
     assert_eq!(
         settings(&host).await,
-        json!({"enabled":true,"rawNextTurn":false,"maxEntryKiB":1,"quotaMiB":4096})
+        json!({"enabled":true,"rawNextTurn":false,"allowReferencedInspection":true,"maxEntryKiB":1,"quotaMiB":4096})
     );
     assert!(host
         .lock()
@@ -139,6 +146,31 @@ async fn call_trace_partial_settings_and_one_shot_claim_are_atomic() {
         .unwrap_or(Value::Null)
         .get("callTrace")
         .is_none());
+}
+
+#[tokio::test]
+async fn call_trace_legacy_settings_do_not_allow_referenced_inspection() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = open(dir.path());
+    let legacy = json!({"enabled":false,"rawNextTurn":true,"maxEntryKiB":8,"quotaMiB":16});
+    host.lock()
+        .await
+        .db
+        .conn()
+        .execute(
+            "UPDATE call_trace_store SET settings=?1 WHERE singleton=1",
+            [legacy.to_string()],
+        )
+        .unwrap();
+    drop(host);
+
+    let host = open(dir.path());
+    let mut expected = legacy;
+    expected["allowReferencedInspection"] = json!(false);
+    assert_eq!(settings(&host).await, expected);
+    patch(&host, json!({"allowReferencedInspection":true})).await;
+    patch(&host, json!({"allowReferencedInspection":false})).await;
+    assert_eq!(settings(&host).await, expected);
 }
 
 #[tokio::test]

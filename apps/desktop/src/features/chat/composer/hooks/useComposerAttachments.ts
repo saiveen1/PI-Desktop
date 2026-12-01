@@ -7,7 +7,7 @@ import {
   type DragEvent as ReactDragEvent,
 } from "react";
 import type { TFunction } from "i18next";
-import { FILE_LINES_CLIPBOARD_TYPE, MAX_FILE_LINE_REFERENCES, parseFileLineReference, parseSessionLinks, sessionLinkSpans, type FileLineReference } from "@pi-desktop/shared";
+import { FILE_LINES_CLIPBOARD_TYPE, MAX_FILE_LINE_REFERENCES, parseFileLineReference, parseSessionLinks, parseSessionReferenceTargetToken, sessionLinkSpans, type FileLineReference } from "@pi-desktop/shared";
 import { materializeDraftSession, useAppStore } from "../../../../stores/app-store";
 import { api } from "../../../../lib/api";
 import { importComposerBrowserFiles } from "../../../../lib/composer-file-import";
@@ -235,8 +235,8 @@ export function useComposerAttachments({
   };
 
   /**
-   * A pasted `pi-desktop://session/<id>` link becomes the same inline chip as
-   * any other attachment; the prompt still carries the link text.
+   * Ordinary conversation links become inline chips. Answer diagnostic links
+   * remain literal text so chip serialization cannot widen them to a session.
    */
   const pasteSessionLinks = (text: string) => {
     const editor = draft.ref.current;
@@ -311,7 +311,9 @@ export function useComposerAttachments({
       file.type.toLowerCase().startsWith("image/") && !api.getDroppedFilePath(file),
     );
     const textLength = Array.from(text).length;
-    const isLargeTextPaste = !files.length && textLength > largePasteThreshold;
+    // A copied diagnostic URL is a prompt reference, not a pasted text file.
+    const isLargeTextPaste = !files.length && textLength > largePasteThreshold &&
+      parseSessionReferenceTargetToken(text)?.messageId === undefined;
     if (isLargeTextPaste || files.length || nativeFilePaste) {
       event.preventDefault();
       const editor = event.currentTarget;

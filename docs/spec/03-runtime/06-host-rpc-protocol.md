@@ -29,9 +29,17 @@ may append bounded entries with `session.appendCallTrace`, not read history.
 only. `session.readCallTrace({ sessionId, turnId, id }) -> { body, state }`
 returns the selected body or an explicit absence. These reads are exposed by
 the matching local desktop session IPC channels, not plugin or remote APIs.
+The embedding host may service `session.inspectReferencedAnswer` for a direct
+local user prompt carrying a live answer grant. This method is not forwarded to
+host-core. Model input contains an opaque handle, a view (`answer`, `directory`
+or `entry`), and optionally an entry id, JSON pointer and offset. Source identity
+is derived from the grant, never supplied by the model. Direct Host trace reads
+remain unavailable to the sidecar. See the [decision](../../adr/answer-scoped-model-inspection.md).
 `settings.set` accepts a partial `callTrace` patch: `enabled`, `rawNextTurn`,
-`maxEntryKiB` (1–1024) and `quotaMiB` (1–4096). Defaults are true, false, 256
-and 128 respectively. Changing one setting preserves the others.
+`allowReferencedInspection` (default false),
+`maxEntryKiB` (1–1024) and `quotaMiB` (1–4096). Capture defaults on, both
+switches for optional disclosure/event capture default off, and size defaults
+are 256 KiB and 128 MiB respectively. Changing one setting preserves the others.
 
 ### Whole-turn model-context overlays
 

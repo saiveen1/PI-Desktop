@@ -28,6 +28,8 @@ pub(super) fn migrate(conn: &Connection, path: &Path) -> Result<()> {
 pub(crate) struct Settings {
     enabled: bool,
     raw_next_turn: bool,
+    #[serde(default)]
+    allow_referenced_inspection: bool,
     #[serde(rename = "maxEntryKiB")]
     max_entry_kib: u32,
     #[serde(rename = "quotaMiB")]
@@ -39,6 +41,7 @@ impl Default for Settings {
         Self {
             enabled: true,
             raw_next_turn: false,
+            allow_referenced_inspection: false,
             max_entry_kib: 256,
             quota_mib: 128,
         }

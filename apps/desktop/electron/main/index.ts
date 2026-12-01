@@ -1037,7 +1037,7 @@ function registerIpc() {
     dataDir,
     activeTurns,
     completionNoticeTurns,
-    isTurnDispatchable,
+    isTurnDispatchable, waitForTurnSettlement: sessionCoordination.waitForTurnSettlement,
     sessionProjects,
     persistenceOutbox,
     logger,

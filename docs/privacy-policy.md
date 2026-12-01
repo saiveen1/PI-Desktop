@@ -35,7 +35,11 @@ prompts, file excerpts, tool arguments and results, and model responses. Treat
 them as private conversation data: hiding recognized credential fields cannot
 make arbitrary text safe to share. Settings can disable future collection,
 adjust the entry/storage limits or arm event capture for one turn. Traces are
-not uploaded as telemetry or added to model context.
+not uploaded as telemetry or automatically included in model context. A separate,
+optional setting allows the local Agent to inspect an answer you explicitly
+reference. Selected excerpts then become tool results in the inspecting chat
+and can be sent to its configured model provider. Turning this permission off
+prevents further reads; it does not retract previously shared excerpts.
 
 ## 2. Information stored locally
 

@@ -2,10 +2,15 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import i18n from "i18next";
 import { IPC, type CallTraceEntry, type CallTraceReadResult, type CallTraceSettings, type CallTraceTarget } from "@pi-desktop/shared";
+import type { SessionSummary, UiMessage } from "@pi-desktop/shared";
 import { CallTraceSettingsSection } from "../../src/features/settings/CallTraceSettingsSection";
+import { AssistantTurn } from "../../src/features/chat/transcript/AssistantTurn";
+import { TranscriptDisclosureProvider } from "../../src/features/chat/transcript/disclosure";
 import { RunStatusIndicator } from "../../src/features/chat/transcript/RunStatusIndicator";
 import { searchSettings } from "../../src/lib/settings-search";
 import { api } from "../../src/lib/api";
+import { SlotSessionProvider } from "../../src/plugins/renderer-slots/use-slots";
+import { useAppStore } from "../../src/stores/app-store";
 
 function check(value: unknown, message: string) { if (!value) throw new Error(message); }
 const settle = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -72,6 +77,8 @@ export async function probeCallTrace(host: HTMLElement) {
 
   const hits = searchSettings(t("callTrace.rawNextTurn"), t);
   check(hits.some(hit => hit.tab === "about" && hit.rowKey === "callTrace.rawNextTurn"), "raw capture should be searchable without developer mode");
+  const inspectionHits = searchSettings(t("callTrace.allowReferencedInspection"), t);
+  check(inspectionHits.some(hit => hit.tab === "about" && hit.rowKey === "callTrace.allowReferencedInspection"), "referenced inspection should be searchable without developer mode");
   flushSync(() => root.render(<CallTraceSettingsSection />));
   await settle();
   check(host.textContent?.includes(t("callTrace.settingsLoadFailed")), "settings read failure must be visible");
@@ -79,7 +86,9 @@ export async function probeCallTrace(host: HTMLElement) {
   click(control(t("errors.action.retry")));
   await settle();
   check(host.textContent?.includes(t("callTrace.privacy")), "the privacy notice must be visible");
-  check(toggle("enabled").getAttribute("aria-checked") === "true" && toggle("rawNextTurn").getAttribute("aria-checked") === "false", "legacy settings must resolve both toggle defaults");
+  check(toggle("enabled").getAttribute("aria-checked") === "true" && toggle("rawNextTurn").getAttribute("aria-checked") === "false", "legacy capture settings must resolve their defaults");
+  check(toggle("allowReferencedInspection").getAttribute("aria-checked") === "false", "legacy settings must not opt in");
+  check(host.textContent?.includes(t("callTrace.referencedInspectionHint")), "the model service disclosure must be visible");
   check(numeric("maxEntryKiB").value === "256" && numeric("quotaMiB").value === "128" && writes.length === 0, "default limits must load without writing");
 
   click(toggle("rawNextTurn"));
@@ -120,6 +129,14 @@ export async function probeCallTrace(host: HTMLElement) {
   saveGate.resolve();
   await api.setSettings({ theme: "light", defaultMode: "agent", enterToSend: true, onboardingDismissed: true, callTrace: { rawNextTurn: true } });
   check(!Object.hasOwn(writes.at(-1) ?? {}, "callTrace"), "ordinary settings snapshots must not write back a stale arm");
+  click(toggle("allowReferencedInspection"));
+  await settle();
+  check(JSON.stringify(writes.at(-1)) === JSON.stringify({ callTrace: { allowReferencedInspection: true } }), "opt-in must write only the edited setting");
+  check(toggle("allowReferencedInspection").getAttribute("aria-checked") === "true", "opt-in should show Host readback");
+  click(toggle("allowReferencedInspection"));
+  await settle();
+  check(JSON.stringify(writes.at(-1)) === JSON.stringify({ callTrace: { allowReferencedInspection: false } }), "opt-out must write only the edited setting");
+  check(toggle("allowReferencedInspection").getAttribute("aria-checked") === "false", "opt-out should show Host readback");
 
   let activeTarget = "";
   let phase = "initial open";
@@ -139,13 +156,15 @@ export async function probeCallTrace(host: HTMLElement) {
   const openRun = () => click(control(t("chat.runDetails.title")));
   const escape = () => flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   const firstEntry = () => {
-    const button = tracePanel().querySelector<HTMLButtonElement>("button[aria-expanded]");
+    const button = tracePanel().querySelector<HTMLButtonElement>("button[data-trace-entry]");
     if (!button) throw new Error("Readable entry must have an expand button");
     return button;
   };
   const at = Date.parse("2026-11-06T10:00:00Z");
   const entries: CallTraceEntry[] = [
     { id: "request", kind: "request", attempt: 2, at, format: "json", state: "truncated" },
+    ...Array.from({ length: 8 }, (_, i): CallTraceEntry => ({ id: `response-${i}`, kind: "response", attempt: 2, at, format: "json", state: "complete" })),
+    { id: "retry", kind: "error", attempt: 3, at, format: "text", state: "complete" },
     { id: "missing", kind: "raw", attempt: 2, at, format: "text", state: "unavailable" },
     { id: "gone", kind: "toolResult", attempt: 2, at, format: "text", state: "evicted" },
   ];
@@ -164,7 +183,17 @@ export async function probeCallTrace(host: HTMLElement) {
   await settle();
   nextList.resolve({ entries });
   await settle();
-  check(tracePanel().querySelectorAll("li").length === 3 && tracePanel().querySelectorAll("button[aria-expanded]").length === 1, "missing/evicted metadata must not afford expansion");
+  const attempts = tracePanel().querySelectorAll<HTMLButtonElement>("button[data-trace-attempt]");
+  check(attempts.length === 2 && !tracePanel().querySelector("[data-trace-entry]"), "show only collapsed attempts, not every recorded frame");
+  check(attempts[1].textContent?.includes(t("callTrace.kind.error")), "a collapsed attempt should expose a recorded error");
+  click(attempts[0]);
+  const responses = tracePanel().querySelector<HTMLButtonElement>("button[data-trace-responses]")!;
+  check(responses?.textContent?.includes("8") && tracePanel().querySelectorAll("button[data-trace-entry]").length === 1, "group consecutive responses and keep unavailable entries noninteractive");
+  click(responses);
+  check(tracePanel().querySelectorAll("button[data-trace-entry]").length === 9 && reads.length === 0, "opening groups must not fetch any body");
+  click(attempts[1]);
+  check(!tracePanel().contains(responses) && reads.length === 0, "switching attempts must discard the previous group");
+  click(attempts[0]);
   check(reads.length === 0 && firstEntry().textContent?.includes(t("callTrace.state.truncated")), "metadata must expose truncation without reading a body");
   phase = "body failure and retry";
   click(firstEntry());
@@ -228,6 +257,57 @@ export async function probeCallTrace(host: HTMLElement) {
   lateList.resolve({ entries });
   await settle();
   check(lists.length === requestCount && tracePanel().textContent?.includes(t("callTrace.remote")) && !tracePanel().querySelector("li"), "remote details must not request or inherit trace metadata");
+
+  const previousSessions = useAppStore.getState().sessions;
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  const answer: UiMessage = { id: "answer:2/3", turnId: "turn-a", role: "assistant", content: "Example answer", status: "complete", createdAt: new Date(at).toISOString() };
+  const local: SessionSummary = { id: "local-a", source: "desktop", title: "Example", messageCount: 2, mode: "agent", thinkingLevel: "off", permissionMode: "inherit", createdAt: answer.createdAt, updatedAt: answer.createdAt };
+  const renderAnswer = (session: SessionSummary, message: UiMessage, isActive = false) => {
+    nextList = deferred();
+    nextList.resolve({ entries: [] });
+    flushSync(() => {
+      useAppStore.setState({ sessions: [session] });
+      root.render(<SlotSessionProvider sessionId={session.id}>
+        <TranscriptDisclosureProvider sessionId={session.id}>
+          <AssistantTurn entry={{ kind: "assistant-turn", id: message.id, parts: [{ kind: "message", message }] }} isActive={isActive} />
+        </TranscriptDisclosureProvider>
+      </SlotSessionProvider>);
+    });
+  };
+  const copyLabel = t("callTrace.copyDiagnosticReference");
+  const copyAction = () => document.querySelector<HTMLButtonElement>(`button[aria-label="${copyLabel}"]`);
+  try {
+    phase = "copy exact answer";
+    renderAnswer(local, answer);
+    check(!copyAction() && copied.length === 0, "the reference must be an explicit Run details action");
+    openRun();
+    await settle();
+    const readsBeforeCopy = reads.length;
+    click(control(copyLabel, tracePanel()));
+    check(copied[0] === "pi-desktop://session/local-a/answer/answer%3A2%2F3" && reads.length === readsBeforeCopy, "copy must write only the exact answer URL without reading a trace body");
+    escape();
+
+    for (const [session, message] of [
+      [{ ...local, id: "remote:other", source: "remote" }, answer],
+      [{ ...local, source: "pi-native" }, answer],
+      [local, { ...answer, agentName: "worker", nestedParentToolCallId: "call" }],
+      [local, { ...answer, status: "streaming" }],
+    ] as const) {
+      renderAnswer(session, message);
+      openRun();
+      await settle();
+      check(!copyAction(), "nonlocal or nonterminal main answers must not offer a reference");
+      escape();
+    }
+    renderAnswer(local, { ...answer, turnId: undefined });
+    check(!copyAction() && !host.querySelector(".run-status-trigger"), "a reply without a durable turn must not offer a reference");
+  } finally {
+    useAppStore.setState({ sessions: previousSessions });
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
   flushSync(() => root.unmount());
   return true;
 }

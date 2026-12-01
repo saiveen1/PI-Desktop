@@ -6,7 +6,10 @@ Info includes a searchable call-trace card independent of Developer mode. Its
 switch controls future capture. The card explains that diagnostic bodies may
 contain private conversation content and exposes the per-entry limit, local
 body quota and one-shot event capture. Ordinary settings saves cannot rearm a
-consumed flag; opening the card reads the current Host settings.
+consumed flag; opening the card reads the current Host settings. A separate,
+default-off switch allows AI inspection of answers referenced in a direct local
+Agent prompt. Explain that requested snippets can reach the current provider.
+This permission is independent of collecting new diagnostic bodies.
 
 ### Conversation personas
 

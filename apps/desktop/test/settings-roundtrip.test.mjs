@@ -48,10 +48,11 @@ test("cached settings cannot rearm an already consumed capture", async t => {
     writes.push(payload); return { ok: true };
   } } };
   t.after(() => { if (old === undefined) delete globalThis.window; else globalThis.window = old; });
-  await renderer.api.setSettings({ theme: "dark", callTrace: { enabled: true, rawNextTurn: true } });
+  await renderer.api.setSettings({ theme: "dark", callTrace: { enabled: true, rawNextTurn: true, allowReferencedInspection: true } });
   await renderer.api.setCallTraceSettings({ quotaMiB: 8 });
   await renderer.api.setCallTraceSettings({ rawNextTurn: true });
-  assert.deepEqual(writes, [{ theme: "dark" }, { callTrace: { quotaMiB: 8 } }, { callTrace: { rawNextTurn: true } }]);
+  await renderer.api.setCallTraceSettings({ allowReferencedInspection: false });
+  assert.deepEqual(writes, [{ theme: "dark" }, { callTrace: { quotaMiB: 8 } }, { callTrace: { rawNextTurn: true } }, { callTrace: { allowReferencedInspection: false } }]);
 });
 
 test("invalid retry writes stay rejected at both boundaries", () => {

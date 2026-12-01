@@ -1,5 +1,13 @@
 # 08. Component Spec
 
+### Call trace in Run details
+
+Show one collapsed row per recorded attempt, with its time, record count and an
+error indicator when the directory contains an error. Entries without an attempt
+belong in a separate group. Open one attempt at a time; inside it, fold consecutive
+model responses together in recorded order. Only selecting a readable entry
+loads its body. Closing the attempt discards its expanded content.
+
 ### Generated-image overview
 
 Generated results remain outside folded process details, including standalone

@@ -289,6 +289,16 @@ export const AssistantTurn = memo(function AssistantTurn({
   const partial = Boolean(atPageBoundary && metaMessage?.runDiagnostics?.endedAt === undefined);
   const complete = !isActive && !partial && !summary.hasError && summary.hasContent && Boolean(actionMessage);
   const answerId = complete && summary.responses.at(-1)?.message === actionMessage ? actionMessage?.id : undefined;
+  // Only a terminal main reply with a Host turn ID can name diagnostic evidence.
+  // The Run details fallback turn ID is enough to display diagnostics, not to copy a reference.
+  const traceAnswerId = !isActive && !partial && session && !isRemoteSession(session) &&
+    session.source !== "pi-native" && !session.remoteWorkspace && !session.remoteHostKey &&
+    entry.parts.at(-1)?.kind === "message" && lastMessage?.role === "assistant" &&
+    lastMessage.id && lastMessage.id.length <= 256 && lastMessage.turnId && lastMessage.turnId.length <= 128 && lastMessage.turnId === turnId &&
+    !lastMessage.parentToolCallId && !lastMessage.nestedParentToolCallId && !lastMessage.agentName &&
+    !lastMessage.toolName && !lastMessage.toolCallId && !lastMessage.providerReplay?.toolCalls?.length &&
+    (lastMessage.status === "complete" || lastMessage.status === "error" || lastMessage.status === "aborted")
+    ? lastMessage.id : undefined;
   const editor = useTurnContextEditor(paneSessionId, answerId);
   const finalOverride = answerId ? actionMessage?.contextOverride : undefined;
   const editedText = finalOverride?.content ?? (finalOverride?.excludeContent ? actionMessage?.content : undefined);
@@ -448,7 +458,9 @@ export const AssistantTurn = memo(function AssistantTurn({
         ) : null}
         {!isActive && (diagnostics || (paneSessionId && turnId)) ? (
           <RunStatusIndicator diagnostics={diagnostics} summary label={t("chat.runDetails.title")}
-            trace={paneSessionId && turnId ? { sessionId: paneSessionId, turnId, remote: isRemoteSession(session ?? { id: paneSessionId }) } : undefined} />
+            trace={paneSessionId && turnId ? {
+              sessionId: paneSessionId, turnId, remote: isRemoteSession(session ?? { id: paneSessionId }), answerMessageId: traceAnswerId,
+            } : undefined} />
         ) : null}
         {entry.parts.some((part) => (part.kind === "message" ? [part] : part.items).some(({ message }) =>
           message.excludeThinkingFromContext || (editedText !== undefined && message.id === answerId

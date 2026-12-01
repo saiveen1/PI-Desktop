@@ -32,6 +32,15 @@ describe("fixed tool declaration policy", () => {
     expect(policy(Array.from({ length: 128 }, (_, index) => tool(`Tool${index}`))).tools).toHaveLength(128);
     expect(policy(Array.from({ length: 129 }, (_, index) => tool(`Tool${index}`)))).toMatchObject({ fallback: "tool-count" });
   });
+  it("counts a direct prompt tool toward the limit without changing activation identity", () => {
+    const inspect = tool("InspectReferencedAnswer");
+    const catalog = [tool("Alpha"), tool("Beta")];
+    const withPromptTool = (tools: AgentTool[]) => toolDeclarationPolicy(model, tools, deferred, "", "fixture-account", inspect);
+    expect(withPromptTool(catalog).key).toBe(policy(catalog).key);
+    expect(withPromptTool(catalog).tools?.map(tool => tool.name)).toEqual(["Alpha", "Beta", inspect.name]);
+    expect(withPromptTool(Array.from({ length: 128 }, (_, index) => tool(`Tool${index}`))))
+      .toMatchObject({ fallback: "tool-count" });
+  });
   it("leaves room for retained conversation and output", () => {
     expect(policy([tool("Alpha")], { contextWindow: 32000, maxTokens: 4000 }, "x".repeat(80000)))
       .toMatchObject({ fallback: "context-budget" });
