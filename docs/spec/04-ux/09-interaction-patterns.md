@@ -1874,9 +1874,12 @@ Project drag/drop follows these patterns:
   scroll surface. Original child turns and the full resume chain remain in normal
   flow, using the shared process, activity, reasoning, changed-files and image
   components without parent-message mutation controls. Pinned output follows;
-  an upward gesture pauses follow and exposes jump-to-latest. Briefs and recorded
-  diagnostics start in closed native details disclosures, while a terminal
-  failure reason remains visible outside them. Shared search reveal opens the
+  an upward gesture pauses follow and exposes jump-to-latest. Briefs and Run Details
+  start in closed native details disclosures. Opening Run Details shows only the
+  headers for available model selection, run policy, failure policy, and recorded
+  diagnostics; each can be opened independently. Diagnostic lists, including model
+  failures and recorded execution events, also start closed. The terminal failure
+  reason remains visible outside these disclosures. Shared search reveal opens the
   required path to the original child message; no copied transcript is searched.
 - Activating a task-list row opens or activates its source session's dedicated
   `subagent` work-panel tab. Multiple tabs coexist with other resources and keep

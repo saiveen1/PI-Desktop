@@ -5,9 +5,10 @@ export function SubagentRunPolicySummary({ payload }: { payload: unknown }) {
   const { t } = useTranslation();
   const policy = delegationRunPolicySnapshot(payload);
   if (!policy) return null;
-  return (
-    <section className="p-4 text-xs text-text-secondary" aria-label={t("settings.delegationRunSnapshot")}>
-      <p className="mb-2">{t("settings.delegationRunSnapshot")}</p>
+  const title = t("settings.delegationRunSnapshot");
+  return <details className="subagent-task-report">
+    <summary>{title}</summary>
+    <section className="p-4 text-xs text-text-secondary" aria-label={title}>
       <dl className="space-y-1">
         {delegationRunPolicyFields.map(({ key, label, unit }) => (
           <div key={key} className="flex flex-wrap justify-between gap-x-4">
@@ -21,5 +22,5 @@ export function SubagentRunPolicySummary({ payload }: { payload: unknown }) {
         </div> : null}
       </dl>
     </section>
-  );
+  </details>;
 }

@@ -492,6 +492,10 @@
   display: none;
 }
 
+.subagent-task-report > .subagent-task-report {
+  margin-inline-start: 12px;
+}
+
 .subagent-task-report > summary {
   padding-block: 6px;
   color: var(--ds-text-muted);

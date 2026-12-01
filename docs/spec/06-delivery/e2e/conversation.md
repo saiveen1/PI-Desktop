@@ -5623,9 +5623,12 @@ Build two actual runtimes with identical configuration and different scratch dir
   6. Open a task, use All tasks, choose another, and return to a resumed task.
      Verify source-session tabs coexist, the latest Task handle owns current
      status/controls, and the original full resume chain remains readable. Open
-     the initially closed briefs/diagnostics; confirm failure reason is visible
-     without opening them and model/thinking text is passive. Use the real local
-     composer to target the latest handle; check draft isolation, errors, and
+     the initially closed briefs/diagnostics; Run Details opens to collapsed
+     section headers. Open each section independently and verify the model failure
+     and recorded execution-event lists stay folded until explicitly opened. The
+     terminal failure remains visible with Run Details folded, and model/thinking
+     text is passive. Use the real local composer to target the latest handle;
+     check draft isolation, errors, and
      correct user-message role/order. The task index has no composer; detail has
      no model picker or parent edit/delete/regenerate actions.
   7. Invoke authorized Stop, Stop all, and failed Retry from list/detail; assert

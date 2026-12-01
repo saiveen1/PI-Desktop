@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { subagentDiagnostics, type SubagentDiagnostics } from "../../lib/subagent-diagnostics";
 import { SubagentObservationSummary } from "./SubagentObservationSummary";
 
-export function SubagentDiagnosticsSummary({ payload, history = false }: { payload: unknown; history?: boolean }) {
+export function SubagentDiagnosticsSummary({ payload, history = false, collapsible = false }: { payload: unknown; history?: boolean; collapsible?: boolean }) {
   const { t, i18n } = useTranslation();
   const parsed = subagentDiagnostics(payload);
   if (!parsed && !history) return null;
@@ -10,8 +10,9 @@ export function SubagentDiagnosticsSummary({ payload, history = false }: { paylo
   const data = facts;
   const number = new Intl.NumberFormat(i18n.language);
   const terminal = facts.terminal;
-  return <section className="px-4 pb-4 text-xs text-text-secondary" aria-label={t("chat.delegationDiagnostics.title")}>
-    <p className="mb-2">{t("chat.delegationDiagnostics.title")}</p>
+  const title = t("chat.delegationDiagnostics.title");
+  const content = <section className="px-4 pb-4 text-xs text-text-secondary" aria-label={title}>
+    {!collapsible && <p className="mb-2">{title}</p>}
     <dl className="space-y-1">
       {facts.requestedModel ? <div className="flex flex-wrap justify-between gap-x-4">
         <dt>{t("chat.delegationDiagnostics.requestedModel")}</dt>
@@ -87,7 +88,7 @@ export function SubagentDiagnosticsSummary({ payload, history = false }: { paylo
         <dd className="break-words"><code>{facts.error.code}</code>{" "}{facts.error.message}</dd>
       </div> : null}
     </dl>
-    {facts.observation ? <SubagentObservationSummary observation={facts.observation} /> : null}
+    {facts.observation ? <SubagentObservationSummary observation={facts.observation} collapseLists={collapsible} /> : null}
     {facts.decisions.length ? <details className="mt-2">
       <summary>{t("chat.delegationDiagnostics.selection")}</summary>
       <ol className="mt-2 space-y-2">
@@ -97,7 +98,7 @@ export function SubagentDiagnosticsSummary({ payload, history = false }: { paylo
         </li>)}
       </ol>
     </details> : null}
-    {facts.modelFailures.length ? <details className="mt-2" open>
+    {facts.modelFailures.length ? <details className="mt-2" open={collapsible ? undefined : true}>
       <summary>{t("chat.delegationDiagnostics.modelFailures")}</summary>
       <ol className="mt-2 space-y-2">
         {facts.modelFailures.map((row, index) => <li key={`${index}-${row.model}`} className="break-words">
@@ -107,4 +108,5 @@ export function SubagentDiagnosticsSummary({ payload, history = false }: { paylo
       </ol>
     </details> : null}
   </section>;
+  return collapsible ? <details className="subagent-task-report"><summary>{title}</summary>{content}</details> : content;
 }

@@ -2,11 +2,12 @@ import { useTranslation } from "react-i18next";
 import { delegationSelectionSummary } from "../../../lib/delegation-selection-summary";
 import "../../../styles/session-delegation.css";
 
-export function DelegationSelectionSummary({ payload }: { payload: unknown }) {
+export function DelegationSelectionSummary({ payload, collapsible = false }: { payload: unknown; collapsible?: boolean }) {
   const { t } = useTranslation();
   const summary = delegationSelectionSummary(payload);
   if (!summary) return null;
-  return <section className="delegation-selection-summary" aria-label={t("delegationDetails.title")}>
+  const title = t("delegationDetails.title");
+  const content = <section className="delegation-selection-summary" aria-label={title}>
     <dl>
       {summary.requestedModel ? <><dt>{t("delegationDetails.requested")}</dt><dd>{summary.requestedModel}</dd></> : null}
       {summary.modelReason ? <><dt>{t("delegationDetails.reason")}</dt><dd>{summary.modelReason}</dd></> : null}
@@ -20,4 +21,5 @@ export function DelegationSelectionSummary({ payload }: { payload: unknown }) {
       </> : null}
     </dl>
   </section>;
+  return collapsible ? <details className="subagent-task-report"><summary>{title}</summary>{content}</details> : content;
 }

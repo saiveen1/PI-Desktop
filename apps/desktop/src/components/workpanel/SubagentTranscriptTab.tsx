@@ -111,10 +111,10 @@ function SubagentTranscriptSurface({ delegationId, sessionId }: { delegationId: 
           {attempt ? <p className="subagent-attempt-reason">{subagentAttemptReason(attempt, t)}</p> : null}
           {recordedId || history.entry ? <details className="subagent-task-report">
             <summary>{t("chat.runDetails.title")}</summary>
-            <DelegationSelectionSummary payload={payload} />
+            <DelegationSelectionSummary collapsible payload={payload} />
             <SubagentRunPolicySummary payload={payload} />
             <SubagentFailurePolicySummary payload={payload} />
-            <SubagentDiagnosticsSummary payload={payload ?? (history.entry ? delegationHistoryDiagnostics(history.entry) : undefined)} />
+            <SubagentDiagnosticsSummary collapsible payload={payload ?? (history.entry ? delegationHistoryDiagnostics(history.entry) : undefined)} />
           </details> : null}
           {transcriptResult ? transcriptResult.turns.map((turn, index) => (
             <Fragment key={turn.call.id}>

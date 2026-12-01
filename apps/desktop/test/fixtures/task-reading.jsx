@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { catalogs } from "@pi-desktop/i18n";
-import { IPC } from "@pi-desktop/shared";
+import { DEFAULT_DELEGATION_RUN_POLICY, IPC } from "@pi-desktop/shared";
 import { AssistantTurn } from "../../src/features/chat/transcript/AssistantTurn";
 import { SubagentTranscriptTab } from "../../src/components/workpanel/SubagentTranscriptTab";
 import { SessionDelegationsPanel } from "../../src/features/delegations/SessionDelegationsPanel";
@@ -29,7 +29,24 @@ const base = { createdAt: "2026-11-08T09:00:00Z", status: "complete", content: "
 const thinking = { ...base, id: "thinking", role: "assistant", thinking: "Compare recorded response bytes before changing the converter.", status: "streaming" };
 const task = (id, description, status) => ({ ...base, id: `task-${id}`, role: "tool", toolCallId: `task-call-${id}`, toolName: "Task", toolStatus: "success",
   toolArgs: { agent: "explorer", description, task: "Validate the local fixture and report observable results." },
-  toolResult: { details: { delegationId: id, status, modelId: "Fixture model", thinkingLevel: "high", ...(status === "failed" ? { error: { code: "FIXTURE_FAILURE", message: "Fixture interrupted before validation finished." } } : {}) } },
+  toolResult: { details: { delegationId: id, status, modelId: "Fixture model", thinkingLevel: "high",
+    ...(status === "failed" ? {
+      error: { code: "FIXTURE_FAILURE", message: "Fixture interrupted before validation finished." },
+      runPolicy: DEFAULT_DELEGATION_RUN_POLICY,
+      failurePolicy: { mode: "fallback", maxRetries: 3, maxFallbacks: 4 },
+      modelFailures: [{ model: "Earlier fixture model", code: "FIXTURE_MODEL_FAILURE", message: "Earlier attempt failed." }],
+      observation: {
+        version: 1, selectedModel: "Fixture model", phase: "tool", lastActivityAt: 4000,
+        diagnostic: { state: "no_new_evidence", observedAt: 4000, thresholdMs: 1000, reason: "No new evidence" },
+        attemptCount: 1, attemptsOmitted: 0,
+        attempts: [{ sequence: 1, model: "Fixture model", startedAt: 1500, finishedAt: 2000, outcome: "completed" }],
+        approvalsOmitted: 0, approvals: [{ model: "Fixture model", status: "accepted", at: 1200 }],
+        completedToolCalls: 0, failedToolCalls: 0, pendingToolsOmitted: 0,
+        pendingTools: [{ toolCallId: "fixture-tool", toolName: "Read", startedAt: 3000, outcome: "pending", effects: "unknown" }],
+        recentTools: [], confirmedWritePaths: [], confirmedWritePathsOmitted: 0,
+      },
+    } : {}),
+  } },
 });
 const edit = { ...base, id: "edit", role: "tool", toolName: "Edit", toolCallId: "edit-call", toolStatus: "success", toolArgs: { path: "src/capture.ts" },
   toolResult: { details: { root: "workspace", review: { version: 1, snapshotId: "snapshot-edit", messageId: "edit", path: "src/capture.ts", operation: "edit", status: "modified", state: "active", additions: 18, deletions: 3, hunks: [], reversible: true } } },
@@ -116,9 +133,36 @@ window.taskReadingProbe = async stage => {
     check(query(".fixture-panel .subagent-task-title").textContent === "Protocol integration", "Task detail has wrong title");
     check(!query(".fixture-panel .subagent-transcript-composer textarea").disabled, "Detail lost direct child input");
     await click('.fixture-panel [aria-label="All tasks"]');
-    check(query('.fixture-panel .subagent-task-group[aria-label="Completed"]').textContent.includes("Browser response"), "Task list lost completed work");
+    check(query(`.fixture-panel .subagent-task-group[aria-label="${i18n.t("chat.taskGroups.completed")}"]`).textContent.includes("Browser response"), "Task list lost completed work");
     await click('.fixture-panel [data-message-id="task-c"] .subagent-task-open');
     check(query(".fixture-panel [role=alert]").textContent.includes("Fixture interrupted"), "Failure reason hidden");
+    const runDetails = query(".fixture-panel details.subagent-task-report:not(.subagent-task-brief)");
+    check(!runDetails.open, "Run details did not start folded");
+    runDetails.querySelector(":scope > summary").click();
+    const groups = [...runDetails.querySelectorAll(":scope > details")];
+    const labels = ["delegationDetails.title", "settings.delegationRunSnapshot", "subagentControls.snapshot", "chat.delegationDiagnostics.title"];
+    check(runDetails.open && groups.length === labels.length, "Run details must reveal four independent section headers");
+    for (const [index, group] of groups.entries()) {
+      const summary = group.querySelector(":scope > summary");
+      const body = group.querySelector("dl");
+      check(summary?.textContent === i18n.t(labels[index]) && summary.getClientRects().length, "Run details section title missing");
+      check(!group.open && !body?.checkVisibility(), "Run details body expanded by default");
+      summary.click();
+      check(group.open && body?.checkVisibility() && groups.every(other => other === group || !other.open), "Section did not expand independently");
+      summary.click();
+      check(!group.open, "Section could not be folded again");
+    }
+    const diagnostics = groups.at(-1);
+    diagnostics.querySelector(":scope > summary").click();
+    const lists = [...diagnostics.querySelectorAll("details")];
+    check(lists.length === 4, "Missing model failures or observed approvals, attempts, and tools");
+    for (const list of lists) {
+      const body = list.querySelector("ol, ul");
+      check(!list.open && !body.checkVisibility(), "Diagnostic list expanded by default");
+      list.querySelector("summary").click();
+      check(list.open && body.checkVisibility(), "Diagnostic list could not be opened");
+      list.querySelector("summary").click();
+    }
     const retry = query(`.fixture-panel header [aria-label="${i18n.t("chat.retry")}"]`);
     flushSync(() => retry.click()); await settle();
     check(calls.some(call => call.request?.delegationId === "c"), "Retry lost delegation identity");
