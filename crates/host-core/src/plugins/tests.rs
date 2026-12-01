@@ -2720,6 +2720,8 @@ fn a_valid_id_cannot_take_over_a_legacy_plugin_stored_under_its_sanitized_name()
             .collect()
     };
     assert_eq!(ids(&mgr), ["e2e.foo!bar"]);
+    // Restart reconciles bundled rows; only the rejected operations must leave the file untouched.
+    let before_conflicts = fs::read_to_string(&registry_path).unwrap();
 
     for alias in ["e2e.foo_bar", "e2e.Foo_Bar"] {
         let second = dir.path().join(format!("src-{alias}"));
@@ -2738,7 +2740,10 @@ fn a_valid_id_cannot_take_over_a_legacy_plugin_stored_under_its_sanitized_name()
 
     assert_eq!(fs::read_to_string(installed_main).unwrap(), "// first\n");
     assert_eq!(fs::read_to_string(owner_file).unwrap(), "legacy data");
-    assert_eq!(fs::read_to_string(&registry_path).unwrap(), registry);
+    assert_eq!(
+        fs::read_to_string(&registry_path).unwrap(),
+        before_conflicts
+    );
     assert_eq!(ids(&mgr), ["e2e.foo!bar"]);
 }
 

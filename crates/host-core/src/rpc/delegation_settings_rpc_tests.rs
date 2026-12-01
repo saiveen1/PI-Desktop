@@ -206,6 +206,9 @@ async fn delegation_settings_roundtrips_and_omitted_patch_preserves_policy() {
     )
     .await
     .unwrap();
+    let mut expected_stored = state.lock().await.db.get_setting("app").unwrap().unwrap();
+    assert_eq!(expected_stored["delegation"], empty);
+    expected_stored["fontScale"] = json!(1.1);
     handle_request(
         state.clone(),
         "settings.set",
@@ -221,9 +224,10 @@ async fn delegation_settings_roundtrips_and_omitted_patch_preserves_policy() {
         saved["delegation"], empty,
         "empty models must remain authoritative"
     );
+    assert_eq!(saved["fontScale"], json!(1.1));
     assert_eq!(
         state.lock().await.db.get_setting("app").unwrap().unwrap(),
-        saved
+        expected_stored
     );
 }
 
@@ -243,6 +247,9 @@ async fn delegation_settings_invalid_writes_leave_saved_settings_unchanged() {
     .await
     .unwrap();
     let saved = state.lock().await.db.get_setting("app").unwrap().unwrap();
+    let before_read = handle_request(state.clone(), "settings.get", json!({}), tx.clone())
+        .await
+        .unwrap();
     let mut patches: Vec<Value> = invalid_policies()
         .into_iter()
         .map(|delegation| json!({"delegation": delegation, "theme": "light"}))
@@ -274,7 +281,7 @@ async fn delegation_settings_invalid_writes_leave_saved_settings_unchanged() {
         handle_request(state, "settings.get", json!({}), tx)
             .await
             .unwrap(),
-        saved
+        before_read
     );
 }
 

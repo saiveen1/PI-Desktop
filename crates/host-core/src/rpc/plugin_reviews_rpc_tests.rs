@@ -78,7 +78,7 @@ struct CenterState {
     reviews: Option<(u16, Value)>,
     /// Raw status and body for the summaries route, for malformed answers.
     summaries_override: Option<(u16, String)>,
-    /// Answer the next request with a redirect to this location instead.
+    /// Redirect the next reviews request without consuming unrelated catalog traffic.
     redirect_to: Option<String>,
     /// Accept the request and never answer.
     hang: bool,
@@ -183,8 +183,6 @@ async fn serve(mut stream: TcpStream, state: Arc<StdMutex<CenterState>>) {
         state.requests.push(target.clone());
         if state.hang {
             None
-        } else if let Some(location) = state.redirect_to.take() {
-            Some(Reply::Redirect(location))
         } else if path == "/api/v1/review-summaries" {
             state.summary_queries.push(query.clone());
             match &state.summaries_override {
@@ -201,9 +199,10 @@ async fn serve(mut stream: TcpStream, state: Arc<StdMutex<CenterState>>) {
                 }
             }
         } else if path.starts_with("/api/v1/plugins/") && path.ends_with("/reviews") {
-            match &state.reviews {
-                Some((status, body)) => Some(Reply::Body(*status, body.to_string())),
-                None => Some(Reply::Body(
+            match (state.redirect_to.take(), &state.reviews) {
+                (Some(location), _) => Some(Reply::Redirect(location)),
+                (None, Some((status, body))) => Some(Reply::Body(*status, body.to_string())),
+                (None, None) => Some(Reply::Body(
                     404,
                     "{\"error\":{\"code\":\"NOT_FOUND\"}}".to_string(),
                 )),
@@ -787,6 +786,18 @@ async fn reviews_rpc_never_follows_redirects() {
         fixture.reviews = Some((200, valid_page(vec![valid_review("r1")])));
     });
     env.point_at(&center.catalog_url);
+
+    // A catalog fetch from another Host must not consume the reviews response.
+    let catalog = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap()
+        .get(&center.catalog_url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(catalog.status(), reqwest::StatusCode::NOT_FOUND);
 
     let error = handle_request(
         state,
