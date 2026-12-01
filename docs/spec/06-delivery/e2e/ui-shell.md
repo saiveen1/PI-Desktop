@@ -2656,6 +2656,28 @@
   `edit_accepts_legacy_old_string_new_string_shape`; blank-default compatibility
   and guard cases in `tools/edit_compatibility_tests.rs`)
 
+## E2E-EDIT-exact-text-batch: Preferred exact-text batch
+
+- **Preconditions**: An isolated workspace contains an LF text file with two
+  distinct fragments, plus a CRLF copy. Use the normal Edit and review path.
+- **Steps**: Replace one fragment and delete the other in a single `edits` call,
+  first without a tag and then on the copy with its current tag. Repeat with a
+  stale or malformed tag, missing or duplicate old text, overlapping matches,
+  empty old text, more than 200 entries, and a payload over 256 KiB. Exercise
+  a match not recorded as seen, and existing legacy and line-op calls separately.
+  Try binary and non-round-trippable files, then use the batch's new tag in a
+  line-op without reading its anchors.
+- **Expected**: Valid changes use the same initial file, preserve unrelated
+  text and original line endings, and appear through normal review. An empty
+  `new` deletes; no additional seen-lines gate applies to the batch. Its new
+  tag does not mark the whole file as seen for a later line-op. Binary and
+  non-round-trippable inputs and invalid batches leave the file unchanged;
+  normal path and permission checks remain in force. There is no automatic
+  retry. Legacy and line-op behavior is unchanged.
+- **Specs linked**: `03-runtime/18-line-anchored-edit-contract.md` §6, §11, §13
+- **Acceptance**: E (tools & permissions)
+- **Status**: Documented; not a claim of automated coverage.
+
 ## E2E-157: Global scrollbars stay quiet while remaining discoverable
 
 - **Preconditions**: PI-Desktop is open with the expanded sidebar, more

@@ -34,6 +34,7 @@ mod harness_regression_tests;
 pub mod hashline;
 pub mod ignore_rules;
 mod image_dimensions;
+mod line_edit_request;
 #[cfg(any(unix, test))]
 mod process_group;
 #[cfg(all(windows, test))]
@@ -1903,51 +1904,6 @@ fn scoped_io_error(path: &str, operation: &str, error: io::Error) -> hashline::T
     }
 }
 
-/// Lower a legacy `old_string`/`new_string` replacement to one line-anchored op.
-///
-/// The match may start or end mid-line (#1106), so the op is derived from the
-/// full substring result and anchors only the lines that actually differ;
-/// returns `None` when the replacement changes nothing.
-fn legacy_replace_ops(text: &str, start: usize, old: &str, new: &str) -> Option<String> {
-    let replaced = format!("{}{new}{}", &text[..start], &text[start + old.len()..]);
-    let old_lines = hashline::split_lines(text);
-    let new_lines = hashline::split_lines(&replaced);
-    let prefix = old_lines
-        .iter()
-        .zip(&new_lines)
-        .take_while(|(old, new)| old == new)
-        .count();
-    let suffix = old_lines[prefix..]
-        .iter()
-        .rev()
-        .zip(new_lines[prefix..].iter().rev())
-        .take_while(|(old, new)| old == new)
-        .count();
-    let old_end = old_lines.len() - suffix;
-    let new_span = &new_lines[prefix..new_lines.len() - suffix];
-    let first = prefix + 1;
-    let mut ops = if prefix == old_end {
-        if new_span.is_empty() {
-            return None;
-        }
-        if prefix == 0 {
-            "PUT <1:\n".to_string()
-        } else {
-            format!("PUT >{prefix}:\n")
-        }
-    } else if new_span.is_empty() {
-        return Some(format!("CUT {first}.={old_end}\n"));
-    } else {
-        format!("PUT {first}.={old_end}:\n")
-    };
-    for line in new_span {
-        ops.push('+');
-        ops.push_str(line);
-        ops.push('\n');
-    }
-    Some(ops)
-}
-
 #[cfg(test)]
 fn tool_edit(
     workspace: Option<&Path>,
@@ -1988,88 +1944,23 @@ fn tool_edit_scoped(
         None => std::fs::read(&resolved),
     }
     .map_err(|e| scoped_io_error(path, "read", e))?;
-    let legacy_old = args.get("old_string").and_then(Value::as_str);
-    let legacy_new = args.get("new_string").and_then(Value::as_str);
-    let tag_arg = args.get("tag").and_then(Value::as_str);
-    let ops_arg = args.get("ops").and_then(Value::as_str);
-    let legacy_populated = legacy_old.is_some_and(|old| !old.is_empty())
-        || legacy_new.is_some_and(|new| !new.is_empty());
-    if ops_arg.is_some_and(|ops| !ops.trim().is_empty()) && legacy_populated {
-        return Err(hashline::ToolError::new(
-            "INVALID_ARGUMENT",
-            "nonempty ops cannot be combined with populated old_string/new_string; send only ops or only the legacy replacement pair",
-        ));
-    }
-    // Some model schemas emit optional strings as empty defaults. Treat blank
-    // ops as omitted only for a complete legacy replacement (deletion is valid).
-    let valid_legacy_pair = legacy_old.is_some_and(|old| !old.is_empty()) && legacy_new.is_some();
-    let ops_arg = ops_arg.filter(|ops| !ops.trim().is_empty() || !valid_legacy_pair);
-    let (tag, ops) = match (tag_arg, ops_arg, legacy_old, legacy_new) {
-        (Some(tag), Some(ops), _, _) => (tag.to_string(), ops.to_string()),
-        (supplied_tag, None, Some(old), Some(new)) => {
-            let file = hashline::normalize_file(&live);
-            // Empty optional defaults mean omission only in the legacy branch.
-            // Preserve nonempty supplied tags and all normal apply guards.
-            let tag = supplied_tag
-                .filter(|tag| !valid_legacy_pair || !tag.trim().is_empty())
-                .map(|tag| tag.to_uppercase())
-                .unwrap_or_else(|| hashline::tag_of_lf_text(&file.text));
-            let matches: Vec<_> = file
-                .text
-                .match_indices(old)
-                .map(|(start, _)| start)
-                .collect();
-            if matches.is_empty() {
-                return Err(hashline::ToolError::new(
-                    "EDIT_LEGACY_MATCH_FAILED",
-                    format!(
-                        "old_string not found in {path}; re-read the file to verify the content"
-                    ),
-                ));
-            }
-            if matches.len() > 1 {
-                return Err(hashline::ToolError::new(
-                    "EDIT_LEGACY_MATCH_FAILED",
-                    format!(
-                        "old_string must match exactly once; found {} matches in {path}",
-                        matches.len()
-                    ),
-                ));
-            }
-            let ops = legacy_replace_ops(&file.text, matches[0], old, new).ok_or_else(|| {
-                hashline::ToolError::new(
-                    "EDIT_NO_CHANGE",
-                    "new_string is identical to old_string; nothing to change",
-                )
-            })?;
-            (tag, ops)
-        }
-        (None, _, _, _) => {
-            return Err(hashline::ToolError::new(
-                "EDIT_TAG_REQUIRED",
-                "tag required; pass the 4-hex tag from the latest Read, Grep, Write, or Edit",
-            ));
-        }
-        (Some(tag), None, _, _) => {
-            return Err(hashline::ToolError::new(
-                "INVALID_ARGUMENT",
-                format!(
-                    "ops required in addition to tag {tag}; send tag and ops for a line-anchored edit, or old_string and new_string for a plain text replacement"
-                ),
-            ));
-        }
-    };
     let display = display_tool_path(root_kind, root, &resolved);
     let canonical = hashline::canonical_key(&resolved);
-    let (file, success) = hashline::apply_edit(
-        &display,
-        &canonical,
-        &tag,
-        &ops,
-        &live,
-        hashline.map(|c| c.session_id),
-        hashline.map(|c| c.store),
-    )?;
+    let exact = args.get("edits").is_some();
+    let (file, success) = if exact {
+        hashline::apply_exact(args, &live)?
+    } else {
+        let (tag, ops) = line_edit_request::parse(args, path, &live)?;
+        hashline::apply_edit(
+            &display,
+            &canonical,
+            &tag,
+            &ops,
+            &live,
+            hashline.map(|c| c.session_id),
+            hashline.map(|c| c.store),
+        )?
+    };
 
     if success.delete_file {
         ensure_visualization_fragment(roots, root_kind, &resolved)?;
@@ -2150,7 +2041,18 @@ fn tool_edit_scoped(
         None => std::fs::write(&resolved, &bytes),
     }
     .map_err(|e| hashline::ToolError::new("TOOL_FAILED", format!("write failed: {e}")))?;
-    hashline::record_write(hashline, &canonical, &file, &success.tag);
+    if exact {
+        // Matching substrings does not prove the caller saw other lines.
+        hashline::record_read(
+            hashline,
+            &canonical,
+            &file,
+            &success.tag,
+            Default::default(),
+        );
+    } else {
+        hashline::record_write(hashline, &canonical, &file, &success.tag);
+    }
     Ok(json!({
         "path": display,
         "root": root_label(root_kind),
@@ -3358,7 +3260,7 @@ pub fn builtin_tool_defs() -> Value {
         },
         {
             "name": "Edit",
-            "description": "Replace, insert, or delete lines in an existing file. Names positions and supplies new content only — never old_string. Required args: path, tag (4 hex from the latest Read/Grep/Write/Edit), ops. A plain old_string/new_string replacement is still accepted when ops is omitted or blank, with or without tag; new_string may be empty for deletion. Do not combine nonempty ops with populated legacy fields. \
+            "description": "Prefer path and edits: an array of exact {old,new} replacements for one existing file. Each nonempty old must match once on the original; include distinguishing text. All edits apply together or none. Optional tag must match. Do not combine with other edit forms. Alternatively use tag and ops for edits at known displayed lines. A plain old_string/new_string replacement is still accepted when ops is omitted or blank, with or without tag; new_string may be empty for deletion. Do not combine nonempty ops with populated legacy fields. \
     Ops: `PUT N.=M:` replace inclusive lines N–M (body rows required); `PUT <N:` insert before N; `PUT >N:` insert after N; `PUT >$:` append; `CUT N.=M` delete; `REM` delete the file; `MV DEST` rename after other ops. \
     Delete with `CUT`, not an empty `PUT`. Do not paste unified-diff or Markdown wrappers into ops. Body rows are `+` plus the final line text; a bare `+` is an empty line. Every PUT with body rows must include the trailing colon, for example `PUT 48.=48:` followed by a `+replacement` row; `PUT 48.=48` followed by `+` rows is invalid. A colonless PUT is only for a register paste such as `PUT <1 @name`. No `-old` or context rows. Ranges name only the lines being changed — a pure insert uses a gap locator, not a widened PUT that restates survivors. \
     All line numbers refer to the tagged snapshot and are 1-indexed. Equivalent gap locators (e.g. >99 and <100) must use a single PUT with body rows in the intended order; repeated appends also conflict. Re-ground on the tag returned by every successful write. After one failed Edit, classify the error: Read the live file for a stale tag or unseen lines (or retry unchanged on a complete EDIT_LINES_UNSEEN reveal), but correct syntax or range errors directly; do not guess.",
@@ -3367,10 +3269,11 @@ pub fn builtin_tool_defs() -> Value {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string" },
+                    "edits": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "object", "additionalProperties": false, "properties": { "old": { "type": "string", "minLength": 1 }, "new": { "type": "string" } }, "required": ["old", "new"] } },
                     "tag": { "type": "string", "description": "4 uppercase hex from the latest Read, Grep, Write, or Edit for this path" },
                     "ops": { "type": "string", "description": "One or more operation headers with + body rows, newline separated" }
                 },
-                "required": ["path", "tag", "ops"]
+                "required": ["path"]
             }
         },
         {
@@ -4943,11 +4846,10 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("classify the error"));
-        assert!(edit["parameters"]["required"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|v| v == "tag"));
+        assert_eq!(edit["parameters"]["required"], json!(["path"]));
+        let pair = &edit["parameters"]["properties"]["edits"]["items"];
+        assert_eq!(pair["required"], json!(["old", "new"]));
+        assert_eq!(pair["properties"]["old"]["minLength"], 1);
         assert!(read["description"]
             .as_str()
             .unwrap()

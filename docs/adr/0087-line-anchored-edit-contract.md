@@ -19,6 +19,15 @@ the edit path cannot consume them.
 
 ## Decision
 
+**Current-source amendment:** The preferred `Edit` input is now a bounded batch
+of exact-text replacements, `path` and `edits: [{old, new}]`, with an optional
+current 4-hex tag. Each nonempty `old` must uniquely match the same initial
+LF-normalized file, and matches must be disjoint. There is no extra seen-lines
+gate for this form. Existing line operations and legacy replacements retain their
+behavior; file permissions, review, and mutation ownership stay on the same path.
+No automatic retry is introduced. See spec 18 §6 for limits. The decision below
+records the original line-anchored design and applies to that form.
+
 ### 1. `Edit` becomes a line-anchored patch tool
 
 `Edit` takes `path`, `tag`, and `ops`. The legacy `old_string` / `new_string`
@@ -79,19 +88,20 @@ warning, and a no-op apply is an error.
 
 ## Consequences
 
-- The model stops retyping existing code and unread-anchored edits become
-  impossible; the §4d loop guard allows three counted failures per path before a
+- Line-anchored ops avoid retyping existing code and enforce their existing
+  provenance gate; the §4d loop guard allows three counted failures per path before a
   visible `MUTATION_RETRY_BUDGET_EXHAUSTED` end of turn.
 - `Read` output grows by a line-number prefix and is no longer byte-faithful, so
   consumers must strip prefixes and the renderer's Edit diff must come from the
   review record's hunks.
 - host-core pays a bounded per-session memory cost plus tree-sitter and an
-  explicit grammar list, and every model must learn one new syntax with no
-  fallback contract.
+  explicit grammar list. The line-anchored syntax remains available alongside
+  the preferred exact-text batch and legacy replacement.
 
 ## Alternatives rejected
 
-- **Add a tag to the existing `old_string` contract.** It fixes version and
-  provenance but still leaves the model retyping code, the larger cost.
+- **Add a tag to the existing `old_string` contract.** Originally rejected for
+  the line-anchored design because it still required retyping code; the current
+  amendment above adds a bounded batch form with different matching semantics.
 - **Block resolution by brace counting or indentation.** Silently wrong on
   strings, comments, macros, JSX, and Markdown; declining beats usually right.

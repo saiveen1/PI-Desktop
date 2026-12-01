@@ -7,11 +7,10 @@
 
 ## 1. Purpose
 
-`Edit` names **positions** in a file and supplies **new content only**. It never
-asks the model to reproduce existing bytes. Version correctness and read
-provenance are proven by the host, not asserted by the model.
-
-Three properties are enforced, in this order, before any byte is written:
+`Edit` supports a preferred exact-text batch and the existing line-anchored
+operations and legacy replacement. The batch matches supplied text against one
+initial LF-normalized file; the line-anchored form supplies positions and new
+content only. The following three gates describe the line-anchored form:
 
 1. **Version.** The `tag` the model supplies must hash the live file.
 2. **Provenance.** Every line the edit anchors on must have been displayed to
@@ -23,8 +22,8 @@ Three properties are enforced, in this order, before any byte is written:
 
 | Topic | Decision |
 |---|---|
-| `Edit` parameters | `path`, `tag`, `ops` |
-| Legacy compatibility | `old_string` / `new_string` lower to the same guarded apply path (§11), not a separate editing mode |
+| `Edit` parameters | `path` and preferred `edits` array, optionally `tag`; alternatively `path`, `tag`, `ops` |
+| Legacy compatibility | `old_string` / `new_string` retain their guarded apply path (§11) |
 | Tag | 4 uppercase hex, derived from the whole normalized file |
 | Tag minted by | `Read`, `Grep`, `Write`, and every successful `Edit` |
 | Anchor unit | 1-indexed original line numbers of the tagged snapshot |
@@ -68,9 +67,7 @@ tag(text) = uppercase_hex_4( low_16_bits( digest( normalize_for_hash(text) ) ) )
 `digest` is the SHA-256 primitive already used by
 `crates/host-core/src/review.rs`; the tag takes its low 16 bits. Reusing the
 existing primitive keeps one hashing story in host-core and avoids a new
-dependency. The cost is one whole-file digest per read and per write, which is
-bounded by file size and measured in single-digit milliseconds for the file sizes
-`Read` serves.
+dependency.
 
 ### 3.3 Collision policy
 
@@ -134,8 +131,9 @@ A line joins `seen_lines` only when the producer emitted it **in full**:
   and `count` modes record nothing and mint a tag with `seen_lines` empty, which
   is not the same as `None`: the tag is usable for version checking, and every
   anchor will be rejected until something displays the lines.
-- `Write` and a successful `Edit` record the post-write content with **all**
-  lines seen: the session authored them.
+- `Write` and a successful line-anchored or legacy `Edit` record post-write
+  content with **all** lines seen. Exact-text batches record an empty seen-lines
+  set instead (§6).
 
 An empty `seen_lines` set is treated as "nothing seen", so every anchor is
 rejected. `None` is treated as "unknown", so no anchor is rejected. The
@@ -214,6 +212,20 @@ describe, so a drifted write reports a one-line warning rather than a whole-file
 diff.
 
 ## 6. `Edit` request shape
+
+Preferred form: `Edit(path, edits: [{old, new}], tag?)`. Each of 1–200 entries
+has a nonempty `old` string that must match exactly once in the same initial
+LF-normalized file. Matches must be disjoint; the sum of UTF-8 bytes in all
+`old` and `new` strings must not exceed 256 KiB. An empty `new` deletes the
+match. All matches are resolved before applying the batch; an invalid batch
+leaves the file unchanged. An omitted or blank tag is optional; a supplied
+nonblank 4-hex tag must be current. There is no additional seen-lines
+requirement for this form. Binary and non-round-trippable text are rejected to
+preserve unrelated bytes. Success records the new tag with an empty seen-lines
+set, not fabricated evidence for later line-anchored edits. No automatic retry
+is added. The existing file, authorization, and review paths remain in force.
+
+The alternative line-anchored form has these fields:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -426,8 +438,8 @@ Every repair emits a warning naming what it changed.
 
 ## 9. Validation gates
 
-`Edit` resolves to exactly one of four outcomes. Let `expected` be the supplied
-tag and `live` the tag of the current file.
+For line-anchored `ops`, `Edit` resolves to exactly one of four outcomes. Let
+`expected` be the supplied tag and `live` the tag of the current file.
 
 | Branch | Condition | Behavior |
 |---|---|---|
@@ -587,7 +599,7 @@ Recovery warnings distinguish cause, because the corrective action differs:
 | code | retriable | meaning |
 |---|---|---|
 | `EDIT_TAG_REQUIRED` | no | `tag` missing or not 4 hex |
-| `EDIT_LEGACY_MATCH_FAILED` | yes after a `Read` | legacy `old_string` was not found or matched multiple times |
+| `EDIT_LEGACY_MATCH_FAILED` | after supplying unique source text | legacy `old_string` or batch `old` was absent or ambiguous |
 | `EDIT_TAG_MISMATCH` | yes after a `Read` | tag does not hash the live file and recovery declined; carries the live tag and current content at the anchors |
 | `EDIT_TAG_UNKNOWN` | yes after a `Read` | tag is well-formed but this session recorded no such content for the path |
 | `EDIT_LINES_UNSEEN` | yes | anchors reference lines never displayed; carries the revealed content |
@@ -703,8 +715,8 @@ the row, not swallowed.
 ### 13.5 Subagents
 
 Subagents are separate sessions and therefore have separate snapshot stores and
-separate registers. A parent cannot hand a subagent a tag, and a subagent must
-`Read` before it edits. This is the correct default: provenance is per reader.
+separate registers. Line-anchored edits retain their existing per-session
+provenance rules; the preferred exact-text batch has no seen-lines gate (§6).
 
 ### 13.6 Tool descriptions and prompts
 
@@ -760,7 +772,7 @@ Use isolated synthetic workspaces and Host data, with no provider/network call:
 | Single section per `Edit` call, not a multi-section patch | four PI-Desktop subsystems key on one `args.path` (§13.2); named registers already cover cross-file moves |
 | SHA-256 low 16 bits instead of `xxHash32` | reuses the primitive already in host-core; no new dependency |
 | Snapshot store in-memory only, never persisted | a tag surviving a restart would outlive the reads that justified it |
-| No `apply_patch` / `replace` fallback mode and no per-model exclusion list | ADR 0087 §1: one write contract |
+| No separate `apply_patch` tool or per-model exclusion list | Permission and review remain on the single `Edit` path; exact-text batches are supported (§6) |
 | No internal URL schemes (`artifact://`, `xd://`, …) as `Edit` targets | out of scope; PI-Desktop's path rules stay as specified in §4 of 03-tools-and-permissions |
 | 64 paths / 8 MiB store bounds instead of 30 / 64 MiB | host-core is a long-lived desktop process holding many sessions, not a per-invocation CLI |
 

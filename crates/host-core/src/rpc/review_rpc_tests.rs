@@ -695,6 +695,28 @@ async fn review_rpc_records_workspace_scratch_and_approved_external_write_edit()
         "Bash never produces review"
     );
 }
+#[tokio::test]
+async fn exact_edit_records_one_review_for_the_whole_batch() {
+    let f = Fixture::new().await;
+    f.call(
+        "session.configure",
+        json!({"id":f.session,"mode":"agent","permissionMode":"auto"}),
+    )
+    .await;
+    f.user("exact-edit-round", None).await;
+    let path = f.root.path().join("fixture.txt");
+    std::fs::write(&path, "alpha and omega\n").unwrap();
+    let edit = f.call("tools.execute", json!({"toolCallId":"exact","toolName":"Edit","mode":"agent",
+        "args":{"path":"fixture.txt","edits":[{"old":"alpha","new":"first"},{"old":"omega","new":"last"}]}})).await;
+    assert_eq!(edit["ok"], true, "{edit}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "first and last\n");
+    let snapshot = edit["content"]["review"]["snapshotId"].as_str().unwrap();
+    let saved = f
+        .call("review.context", json!({"snapshotId":snapshot,"context":5}))
+        .await;
+    assert!(saved["hunks"].to_string().contains("alpha and omega"));
+    assert!(saved["hunks"].to_string().contains("first and last"));
+}
 
 #[tokio::test]
 async fn review_rpc_denied_external_write_never_reads_or_captures_before_approval() {

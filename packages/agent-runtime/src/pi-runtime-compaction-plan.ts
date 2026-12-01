@@ -119,8 +119,7 @@ function createFileOperations(): FileOperations {
  * `path` plus `PATH_ARG_ALIASES` from runtime.ts, in that map's order (D273 /
  * issue #454). This module cannot import the map: runtime.ts already imports
  * the planner. `normalizeToolParams` folds an alias only when the call
- * executes, and the runtime defines no `prepareArguments`, so the assistant
- * message still carries the spelling the model sent.
+ * executes, so the assistant message still carries the spelling the model sent.
  */
 const FILE_OPERATION_PATH_KEYS = [
   "path",

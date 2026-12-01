@@ -1844,6 +1844,9 @@ describe("DesktopAgentRuntime configuration matching", () => {
     const runtime = createRuntime();
     const prompt = (runtime as any).agent.state.systemPrompt as string;
 
+    expect(prompt).toContain("Prefer Edit with `path` and `edits: [{old, new}]`");
+    expect(prompt).toContain("Use source text already displayed, including shell output; Read only if");
+    expect(prompt).toContain("never mix `edits`, line-anchored `ops`, or the legacy pair");
     expect(prompt).toContain("hand-edited unified-diff files");
     expect(prompt).toContain("Do not use shell apply_patch, git apply, patch");
     expect(prompt).toContain("Never modify the same path concurrently");
@@ -1858,21 +1861,23 @@ describe("DesktopAgentRuntime configuration matching", () => {
     expect(edit.description).toContain("PUT 48.=48:");
     expect(edit.description).toContain("Every PUT with body rows must include the trailing colon");
     expect(edit.description).toContain("classify the error");
-    expect(edit.description).toContain(
-      "A plain old_string/new_string replacement is accepted when ops is omitted or blank",
-    );
-    expect(edit.description).toContain("Do not combine nonempty ops with populated legacy fields");
+    expect(edit.description).toContain("match exactly once in the same initial snapshot");
+    expect(edit.description).toContain("must be the current 4-hex tag");
+    expect(edit.description).toContain("do not combine edits with nonblank ops or populated legacy fields");
     expect(edit.description).toContain("All line numbers refer to the tagged snapshot");
     expect(edit.description).toContain("Equivalent gap locators");
     expect(edit.parameters.properties.ops.description).toContain(
       "PUT 48.=48:",
     );
-    expect(edit.parameters.properties).toEqual(
-      expect.objectContaining({
-        tag: expect.any(Object),
-        ops: expect.any(Object),
-      }),
-    );
+    expect(edit.parameters.properties.edits).toMatchObject({
+      type: "array", minItems: 1, maxItems: 200,
+      items: {
+        type: "object", required: ["old", "new"], additionalProperties: false,
+        properties: { old: { type: "string", minLength: 1 }, new: { type: "string" } },
+      },
+    });
+    expect(edit.parameters.required).toEqual([]); // The path alias and all three forms remain available.
+    expect(edit.parameters.properties.tag.description).toContain("Required for ops; optional for edits or the legacy pair");
 
     await runtime.dispose();
   });
@@ -2519,6 +2524,68 @@ describe("DesktopAgentRuntime configuration matching", () => {
     });
 
     await runtime.dispose();
+  });
+
+  it("validates and forwards Edit batches without dropping replacement intent", async () => {
+    const requests: AgentMessage[][] = [];
+    const path = "src/example.ts";
+    const edits = [{ old: "  a", new: "  b" }, { old: "  b", new: "" }];
+    const ops = "PUT 1.=1:\n+fresh";
+    const call = vi.fn(async (method: string, params?: { toolCallId?: string; args?: unknown }) => {
+      switch (method) {
+        case "session.callTracePolicy": return { enabled: false, rawEvents: false, maxEntryKiB: 256, quotaMiB: 128 };
+        case "tools.fileBatchCapabilities": return { version: 1, supported: false };
+        case "provider.delegationSnapshot":
+        case "session.appendMessage": return undefined;
+        case "todos.get": return { sessionId: "session-1", todos: [] };
+        case "tools.execute": return params?.toolCallId?.startsWith("mixed-")
+          ? { ok: false, errorCode: "INVALID_ARGUMENT", content: "Choose one Edit form" }
+          : { ok: true, content: { path, tag: "1234" } };
+        default: return undefined;
+      }
+    });
+    const runtime = createRuntime({ host: { call } });
+    const inputs = [
+      toolCall("preferred", "Edit", { path, edits, tag: "ABCD" }),
+      toolCall("preferred-defaults", "Edit", { file_path: path, edits, tag: "", ops: " \n", old_string: "", new_string: "" }),
+      toolCall("line-ops", "Edit", { path, tag: "ABCD", ops, edits: null, old_string: "", new_string: "" }),
+      toolCall("legacy", "Edit", { path, tag: " ", ops: "", old_string: "old", new_string: "" }),
+      toolCall("mixed-ops", "Edit", { path, tag: "ABCD", edits, ops }),
+      toolCall("mixed-legacy", "Edit", { path, edits, new_string: "populated" }),
+      toolCall("empty-batch", "Edit", { path, edits: [] }),
+      toolCall("empty-batch-with-ops", "Edit", { path, tag: "ABCD", ops, edits: [] }),
+      toolCall("empty-batch-with-legacy", "Edit", { path, edits: [], old_string: "old", new_string: "" }),
+      toolCall("empty-old", "Edit", { path, edits: [{ old: "", new: "x" }] }),
+      toolCall("too-many", "Edit", { path, edits: Array.from({ length: 201 }, (_, i) => ({ old: String(i), new: "" })) }),
+      toolCall("not-an-array", "Edit", { path, edits: edits[0] }),
+      toolCall("non-string-old", "Edit", { path, edits: [{ old: 1, new: "" }] }),
+      toolCall("extra-pair-key", "Edit", { path, edits: [{ old: "old", new: "", replace_all: true }] }),
+      toolCall("non-string-tag", "Edit", { path, edits, tag: 1234 }),
+    ];
+    (runtime as unknown as { models: { streamSimple: ReturnType<typeof scriptedStream> } }).models = {
+      streamSimple: scriptedStream([inputs], requests),
+    };
+    try {
+      await runtime.prompt("Apply these fixture edits.");
+      const executed = Object.fromEntries(call.mock.calls.flatMap(([method, params]) => {
+        if (method !== "tools.execute" || !params?.toolCallId) return [];
+        return [[params.toolCallId, params.args]];
+      }));
+      expect(executed).toEqual({
+        preferred: { path, edits, tag: "ABCD" },
+        "preferred-defaults": { path, edits, tag: "", ops: " \n", old_string: "", new_string: "" },
+        "line-ops": { path, tag: "ABCD", ops, old_string: "", new_string: "" },
+        legacy: { path, tag: " ", ops: "", old_string: "old", new_string: "" },
+        "mixed-ops": { path, tag: "ABCD", edits, ops },
+        "mixed-legacy": { path, edits, new_string: "populated" },
+      });
+      expect(toolResults(requests[1]).map(({ id, isError }) => [id, isError])).toEqual(
+        inputs.map(({ id }, index) => [id, index >= 4]),
+      );
+      expect(inputs[2].arguments.edits).toBeNull(); // Provider validation does not rewrite the model input.
+    } finally {
+      await runtime.dispose();
+    }
   });
 
   it("reports a visible error row when the mutation guard ends the turn", async () => {
@@ -10870,7 +10937,9 @@ describe("DesktopAgentRuntime subagents", () => {
       "Read accepts only an existing regular text file, never a directory",
     );
     expect(readOnly).toContain("Grep takes a file-or-directory `path`");
-    expect(readOnly).not.toContain("use Edit for one small unique replacement");
+    expect(readOnly).not.toContain("Prefer Edit with `path` and `edits: [{old, new}]`");
+    const writable = ((runtime as any).subagentGuidance(["Edit", "Write"]) as string[]).join("\n\n");
+    expect(writable).toContain("Prefer Edit with `path` and `edits: [{old, new}]`");
     expect(readOnly).toContain("Use project rules.");
 
     const withShell = ((runtime as any).subagentGuidance(pinned.tools) as string[]).join(

@@ -132,7 +132,7 @@ See [ordered preparation](../../adr/parallel-read-batches.md) and
 | Local permission approval | No automatic deadline; explicit decision or cancellation required |
 | allow-session scope | toolName |
 | Bash style | non-interactive; selected host catalog shell with streamed output |
-| Edit contract | line-anchored ops + whole-file `tag`; legacy replacement inputs lower to the same guarded path (ADR 0087, spec 18 §11) |
+| Edit contract | Preferred exact-text batch with an optional current tag; line ops and legacy pairs retain their guards (ADR 0087, spec 18 §6, §11) |
 | asktool | interactive multi-question tool; no validity deadline; skipped answers become empty output fields |
 
 ## 1. Goal
@@ -152,7 +152,7 @@ Let the agent get things done, but stay under control by default.
 | `EnterGoalMode` | low | Move the same Agent from Agent to Goal after host validation |
 | `SubmitGoal` | low | Preserve exact Markdown bytes in a new `.pi/goal/*.md` artifact and request approval |
 | `Write` | high | Create/overwrite files; returns the post-write `tag` |
-| `Edit` | high | Modify files through line-anchored ops against a verified `tag` ([18](18-line-anchored-edit-contract.md)) |
+| `Edit` | high | Apply unique, disjoint text replacements or guarded line operations to one existing file ([18](18-line-anchored-edit-contract.md)) |
 | `Bash` | high | Execute commands |
 | `Computer` | high | Inspect and operate the one native window or application the user granted; disabled without an active scope grant ([computer-use](computer-use.md), ADR 0342) |
 | `asktool` | low | Ask one or more user questions and return the submitted answers as tool output |
@@ -570,11 +570,11 @@ concurrently, but a session never has two in-flight mutations. The host holds
 the per-session mutation permit before consuming a global mutation slot, so a
 queued mutation cannot reserve capacity while it waits for an earlier edit.
 
-`Edit` normally names positions and supplies new content only. Line-anchored calls
+`Edit` prefers exact replacements against one initial file. Line-anchored calls
 carry a whole-file `tag`; the compatibility `old_string`/`new_string` form lowers
 to the same guarded apply path. For a complete legacy pair with omitted or blank
 `ops`, blank `tag` defaults are equivalent to omission; nonempty supplied tags
-remain checked. The host rejects stale versions and anchors outside the session's
+remain checked. In these guarded line and legacy forms the host rejects anchors outside the session's
 recorded read ranges. Foreground workspace navigation does not clear those
 session-owned ranges. The full
 contract — tag computation, the session snapshot store, the op grammar, block
@@ -586,7 +586,7 @@ keeps only the ordering and loop-guard rules. The agent mutation workflow is:
    advertised workspace.
 2. If a dedicated worktree is outside that root, perform one guarded edit in
    that worktree with Bash and verify the resulting diff.
-   For existing files, use Grep to locate the region, then Read the complete
+   For line-anchored edits, use Grep to locate the region, then Read the complete
    intended edit span (including both sides of a merge conflict) before editing.
    A whole-file tag returned by Grep does not mean every line was displayed.
 3. Classify a failed edit before recovering. For a stale tag or unseen lines,

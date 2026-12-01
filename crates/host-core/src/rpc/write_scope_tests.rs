@@ -157,6 +157,14 @@ async fn write_scope_checks_actual_edit_source_and_move_destination_before_mutat
         )
         .await,
     );
+    assert_scope_denied(
+        f.tool(
+            "Edit",
+            json!({"path":"outside.txt", "edits":[{"old":"outside","new":"forbidden"}]}),
+            scope.clone(),
+        )
+        .await,
+    );
     assert_eq!(
         fs::read_to_string(f.root.join("outside.txt")).unwrap(),
         "outside\n"

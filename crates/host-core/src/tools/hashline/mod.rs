@@ -4,11 +4,13 @@
 //! `tools::mod` can keep Read/Write/Grep/Edit as thin adapters.
 
 mod apply;
+mod exact;
 mod parse;
 mod store;
 mod tag;
 
 pub use apply::{apply_edit, canonical_key, encode_success, record_post_write, ToolError};
+pub use exact::apply_exact;
 #[allow(unused_imports)]
 pub use parse::{mv_dest, parse_ops};
 pub use store::HashlineStore;

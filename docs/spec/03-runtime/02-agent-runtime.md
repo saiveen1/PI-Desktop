@@ -2443,14 +2443,11 @@ rather than shelling out to `rg`, and Bash must not assume `rg` is present.
 The agent must not repeat a search whose
 answer is already in context.
 
-The edit-discipline block carries the line-anchored `Edit` contract of
-[18-line-anchored-edit-contract](18-line-anchored-edit-contract.md): the op
-table, the `+`-only body rule, "ranges name changed lines only", "re-ground on
-the tag returned by every successful write", and the worked anti-patterns. The
-sidecar's `Edit` schema is `{ path, tag, ops }`; `old_string` and `new_string` no
-longer exist, and the sidecar's tool description must stay byte-identical in
-substance to host-core's `builtin_tool_defs()` entry, because a model taught one
-grammar and validated against another fails every call.
+The main and delegated Edit guidance prefers `path` and exact `edits: [{old, new}]`
+against one initial file. The same tool accepts `tag` and line-anchored `ops`
+for displayed anchors, and retains the legacy `old_string`/`new_string` pair.
+Model-facing schemas and host execution must agree on the three alternatives;
+see [the Edit contract](18-line-anchored-edit-contract.md) for their guards.
 
 ### 7.0.2 Main-agent request identity
 

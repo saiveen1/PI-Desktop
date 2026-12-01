@@ -47,10 +47,14 @@ This edition strengthens the existing framework rather than replacing it.
   starting a process, enforce per-session shell limits, and reserve Host handling
   capacity for completion/cancellation controls. Permission waiting no longer
   consumes the aggregate tool-request deadline; execution deadlines still apply.
+- **Preferred exact-text Edit batches.** Current source supports multiple unique,
+  disjoint replacements against one file in one call, with an optional current
+  tag. Existing line operations and legacy replacements remain available; normal
+  file permissions and review still apply, without automatic retry.
 - **More recoverable tool arguments.** Accept supported legacy Edit replacements
   with a tag or blank optional tag/ops defaults, explain conflicting insertion
   positions, and correct background wait/stop target handling without relaxing
-  file-version, context, or authorization checks. Foreground workspace switches
+  legacy file-version, context, or authorization checks. Foreground workspace switches
   no longer discard background sessions' recorded read ranges.
 - **Configurable correction instead of silent early completion.** Local checks
   can warn when an ordinary Agent promises its next action but stops without a

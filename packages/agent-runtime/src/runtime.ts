@@ -47,6 +47,7 @@ import type { AgentOutputGuardSettings } from "@pi-desktop/shared";
 import { computerUseDescription, computerUseParameters } from "./computer-use/tool.js";
 import { imageGenerationDescription, imageGenerationParameters } from "./image-generation/tool.js";
 import { todoWriteDescription, todoWriteParameters } from "./todo-tool.js";
+import { editDescription, editParameters, preferredEditGuidance, prepareEditArguments } from "./edit-tool.js";
 import { createJevClassifierTool } from "./jev-classifier-tool.js";
 import { CODEMODE_TOOL_NAME } from "./codemode/limits.js";
 import { createSessionCodemodeTool } from "./codemode/session.js";
@@ -2171,7 +2172,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           ]
         : []),
       // Editing workflow.
-      `Editing workflow: inside the advertised workspace, use Edit for small, uniquely anchored changes and Write for new files or intentional whole-file rewrites. Never modify the same path concurrently. Do not use shell apply_patch, git apply, patch, or hand-edited unified-diff files. On failure, classify the cause before retrying: fix malformed syntax or conflicting ranges directly; review complete revealed lines or Read stale/incomplete context. After three failed edit attempts on the same path exhaust the runtime's recovery budget in one user turn, stop editing that path, report the exact error, and continue unblocked work. Provenance recovery has bounded grace; HOST_OVERLOADED uses a separate admission budget and calls for checking capacity, not rewriting patches. Never automatically replay commands whose effects are unknown. For an authorized worktree outside the advertised workspace, use a guarded, deterministic Bash edit that aborts on unexpected content, then verify the diff.`,
+      `Editing workflow: inside the advertised workspace, use Write for new files or intentional whole-file rewrites. ${preferredEditGuidance} Never modify the same path concurrently. Do not use shell apply_patch, git apply, patch, or hand-edited unified-diff files. On failure, classify the cause before retrying: fix malformed syntax or conflicting ranges directly; review complete revealed lines or Read stale/incomplete context. After three failed edit attempts on the same path exhaust the runtime's recovery budget in one user turn, stop editing that path, report the exact error, and continue unblocked work. Provenance recovery has bounded grace; HOST_OVERLOADED uses a separate admission budget and calls for checking capacity, not rewriting patches. Never automatically replay commands whose effects are unknown. For an authorized worktree outside the advertised workspace, use a guarded, deterministic Bash edit that aborts on unexpected content, then verify the diff.`,
       // Shell dialect and scratch variable are selected by host-core.
       commandShellGuidance(this.commandShell),
       // Session scratch directory (D114).
@@ -3523,7 +3524,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         case "Write":
           return `Create or overwrite a file. Deliverables go into the workspace; temporary/intermediate files go into the scratch directory.${scratchPathHint}${externalPathHint}`;
         case "Edit":
-          return `Replace, insert, or delete lines in an existing file. For line edits supply path, tag (4 hex from the latest Read/Grep/Write/Edit), and ops with new content only. Ops: PUT N.=M: replace inclusive lines N–M; PUT <N: insert before N; PUT >N: insert after N; PUT >$: append; CUT N.=M delete; REM delete the file; MV DEST rename after other ops. Body rows are + plus the final line text. Every PUT with body rows must include the trailing colon, for example PUT 48.=48:. A colonless PUT is only for a register paste such as PUT <1 @name. No -old or context rows. All line numbers refer to the tagged snapshot, not intermediate edits. Equivalent gap locators (e.g. >99 and <100), including repeated appends, require a single PUT with body rows in the intended order. A plain old_string/new_string replacement is accepted when ops is omitted or blank, with or without tag; new_string may be empty for deletion. Do not combine nonempty ops with populated legacy fields. Re-ground on the tag returned by every successful write. After a failed Edit, classify the error: Read for stale tags or incomplete unseen-line reveals; review a complete EDIT_LINES_UNSEEN reveal before retrying unchanged. Correct syntax or range conflicts directly; do not guess. HOST_OVERLOADED is admission pressure, not a bad patch. Do not edit the same path concurrently.${scratchPathHint}${externalPathHint}`;
+          return `${editDescription}${scratchPathHint}${externalPathHint}`;
         case "Bash":
           return `${commandShellToolDescription(this.commandShell, this.scratchDir)} Use Edit or Write instead of apply_patch, git apply, or patch; do not retry a failed shell patch command repeatedly.`;
         case "TodoWrite":
@@ -3607,30 +3608,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       Edit: {
         path: pathParam("File to edit; workspace-relative."),
         file_path: aliasParam("path"),
-        tag: Type.Optional(
-          Type.String({
-            description:
-              "4 uppercase hex from the latest Read, Grep, Write, or Edit for this path. Required unless legacy old_string/new_string is used.",
-          }),
-        ),
-        ops: Type.Optional(
-          Type.String({
-            description:
-              "One or more operation headers with + body rows, newline separated. A PUT with body rows must end its header with `:` (for example, `PUT 48.=48:`); `PUT 48.=48` followed by + rows is invalid. A colonless PUT is only for a register paste such as `PUT <1 @name`. Required unless legacy old_string/new_string is used.",
-          }),
-        ),
-        old_string: Type.Optional(
-          Type.String({
-            description:
-              "Legacy text replacement: exact text to be replaced (must match exactly once in the target file).",
-          }),
-        ),
-        new_string: Type.Optional(
-          Type.String({
-            description:
-              "Legacy text replacement: new text to replace old_string with.",
-          }),
-        ),
+        ...editParameters,
       },
       Bash: {
         command: Type.String(),
@@ -4000,6 +3978,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         parameters: Type.Object(
           scheduledToolParameters[toolName] ?? parameters[toolName] ?? { command: Type.String() },
         ),
+        ...(toolName === "Edit" ? { prepareArguments: prepareEditArguments } : {}),
         // Normalizing here, above the write lock, means every consumer below
         // this line — the lock key, the host call, the transcript record — sees
         // canonical argument names only (D273).
@@ -4789,7 +4768,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     }
     if (tools.has("Edit") || tools.has("Write")) {
       blocks.push(
-        "Editing: use Edit for one small unique replacement and Write for a coherent whole-file rewrite. Treat a failed edit as stale content — Read the file once, regenerate the change, and if it fails again report the exact mismatch instead of looping. Never write a file the task did not ask you to change; another agent may be working in the same tree.",
+        `Editing: ${tools.has("Edit") ? `${preferredEditGuidance} ` : ""}${tools.has("Write") ? "Use Write for new files or intentional whole-file rewrites. " : ""}On failure, correct malformed arguments directly or Read once to refresh stale context; report the exact blocker instead of looping. Never write a file the task did not ask you to change; another agent may be working in the same tree.`,
       );
     }
     if (tools.has("Bash")) {
