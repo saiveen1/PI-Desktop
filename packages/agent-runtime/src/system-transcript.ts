@@ -5,6 +5,7 @@ import {
   getCurrentSystemMessage,
   getCurrentSystemPrompt,
   type SystemMessage,
+  type TranscriptContext,
   type Tool,
   toToolDeclaration,
 } from "@earendil-works/pi-ai";
@@ -40,6 +41,21 @@ function desktopSectionNames(sections: Record<string, unknown>): string[] {
   return ["runtime", TOOL_ACTIVATION_SECTION, "skills", ...Object.keys(sections)
     .filter((name) => name.startsWith(SKILL_SECTION_PREFIX))
     .sort((a, b) => a.localeCompare(b)), "context"];
+}
+
+/** A revoked then re-added section moves to the end of Pi's folded Map. Restore
+ * Desktop's assembly order in our own slots only, never in the durable journal. */
+export function orderFoldedDesktopSections(context: TranscriptContext): TranscriptContext {
+  const head = context.messages[0];
+  if (head?.role !== "system" || !head.sections) return context;
+  const sections = head.sections;
+  const order = desktopSectionNames(sections).filter(name => Object.hasOwn(sections, name));
+  const owned = new Set(order);
+  let next = 0;
+  const keys = Object.keys(sections);
+  const ordered = keys.map(key => owned.has(key) ? order[next++] : key);
+  if (ordered.every((key, i) => key === keys[i])) return context;
+  return { ...context, messages: [{ ...head, sections: Object.fromEntries(ordered.map(k => [k, sections[k]])) }, ...context.messages.slice(1)] };
 }
 
 export function systemPromptContent(messages: readonly AgentMessage[]): string {

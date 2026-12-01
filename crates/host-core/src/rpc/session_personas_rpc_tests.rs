@@ -43,6 +43,48 @@ async fn reject(state: &Arc<Mutex<AppState>>, method: &str, args: Value, reason:
 }
 
 #[tokio::test]
+async fn prompt_baseline_round_trip_reset_and_atomic_rejection() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = open(dir.path());
+    let baseline = json!({"version":1,"overrides":{"workflow":""},"replacement":""});
+    call(&state, "settings.set", json!({"promptBaseline":baseline}))
+        .await
+        .unwrap();
+    for invalid in [
+        Value::Null,
+        json!({"version":2,"overrides":{}}),
+        json!({"version":1,"overrides":{"constructor":"a"}}),
+        json!({"version":1,"overrides":{},"replacement":false}),
+        json!({"version":1,"overrides":{"workflow":"文".repeat(22_000)}}),
+    ] {
+        reject(
+            &state,
+            "settings.set",
+            json!({"promptBaseline":invalid}),
+            "INVALID_PARAMS",
+        )
+        .await;
+    }
+    call(&state, "settings.set", json!({"language":"en"}))
+        .await
+        .unwrap();
+    drop(state);
+    let state = open(dir.path());
+    assert_eq!(
+        call(&state, "settings.get", json!({})).await.unwrap()["promptBaseline"],
+        baseline
+    );
+    let reset = json!({"version":1,"overrides":{}});
+    call(&state, "settings.set", json!({"promptBaseline":reset}))
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&state, "settings.get", json!({})).await.unwrap()["promptBaseline"],
+        reset
+    );
+}
+
+#[tokio::test]
 async fn persona_catalog_invalid_input_preserves_saved_data_and_omission_is_a_merge() {
     let dir = tempfile::tempdir().unwrap();
     let state = open(dir.path());

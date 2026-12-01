@@ -75,13 +75,17 @@ it.each([
   const originalHistory = structuredClone(history);
   const events: AgentEventEnvelope[] = [];
   const hostCalls: string[] = [];
+  const textReplacement = mode === "plan" && name === "Write";
   const runtime = new DesktopAgentRuntime({
     sessionId: "fixture", mode: "agent", provider, history, thinkingLevel: "off",
+    ...(textReplacement ? { promptBaseline: { version: 1, overrides: {}, replacement: "A prompt cannot grant write access." } } : {}),
     compactionSettings: { enabled: false, reserveTokens: 0, keepRecentTokens: 0 },
     commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
     subagents: [{ name: "worker", description: "Inspect", tools: ["Read"], prompt: "Inspect only.", source: "user" }],
     host: { call: async <T>(method: string): Promise<T> => {
+      if (method === "session.callTracePolicy") return { enabled: false, rawEvents: false, maxEntryKiB: 256, quotaMiB: 128 } as T;
       if (method === "tools.fileBatchCapabilities") return { version: 1, supported: false } as T;
+      if (method === "todos.get") return { sessionId: "fixture", todos: [] } as T;
       if (method === "session.appendMessage") return undefined as T;
       // The runtime refreshes the session delegation policy before every
       // request. An older Host without this RPC answers undefined, which keeps
@@ -97,6 +101,11 @@ it.each([
   cleanups.push(async () => { await runtime.dispose(); await pending.catch(() => undefined); });
   await received;
   expect(requests[0].tools.some((tool) => tool.name === name)).toBe(true);
+  if (textReplacement) {
+    const wire = JSON.stringify(requests[0]);
+    expect(wire).toContain("A prompt cannot grant write access.");
+    expect(wire).not.toContain("You are operating in Plan mode");
+  }
   await pending;
   expect(requests).toHaveLength(2);
   const result = requests[1].input.find((item) => item.type === "function_call_output" && item.call_id === "call_fixture");

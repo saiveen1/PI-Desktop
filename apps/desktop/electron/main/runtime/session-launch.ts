@@ -22,6 +22,7 @@ import {
   isImageOnlyChatModel,
   isImageGenerationModel,
   isUnknownUpstreamRetryLimit,
+  isPromptBaseline,
   resolveProviderStreamIdleTimeoutMinutes,
   resolveAgentOutputGuardSettings,
   resolveSessionDelegationSettings,
@@ -420,6 +421,10 @@ export function createSessionLaunchRuntime({
     // Plugin-owned agents resolve credentials and transport inside the trusted
     // extension; the host never reads or injects a secret for them.
     const isExtensionAgent = Boolean(extensionAgentKey);
+    const promptBaseline = remoteWorkspace || isExtensionAgent ? undefined : settings.promptBaseline;
+    if (promptBaseline !== undefined && !isPromptBaseline(promptBaseline)) {
+      throw Object.assign(new Error("Invalid saved prompt baseline"), { errorCode: ErrorCodes.INVALID_PARAMS });
+    }
     if (session.persona && (remoteWorkspace || isExtensionAgent)) {
       throw Object.assign(new Error("Clear the session persona before using this agent backend"), { errorCode: ErrorCodes.INVALID_ARGUMENT });
     }
@@ -893,6 +898,7 @@ export function createSessionLaunchRuntime({
         ...(remoteWorkspace ? { remoteWorkspace } : {}),
         ...(workspaceRoot ? { workspaceRoot } : {}),
         customSystemPrompt,
+        ...(promptBaseline === undefined ? {} : { promptBaseline }),
         persona: session.persona,
         projectInstructions,
         projectMemory,

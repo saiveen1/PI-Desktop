@@ -53,12 +53,19 @@ function launchRuntime() {
   });
 }
 
-async function launchParams(runtime) {
+async function launchParams(runtime, settings = {}) {
   const launch = await runtime.resolveAgentRuntimeLaunch("session", {
     providerId: provider.id, modelId: "parent", projectPath: workspace,
-  }, {});
+  }, settings);
   return launch.sidecarParams;
 }
+
+test("launch forwards explicit blank baseline text without inventing an override for old settings", async () => {
+  const runtime = launchRuntime();
+  assert.equal((await launchParams(runtime)).promptBaseline, undefined);
+  const promptBaseline = { version: 1, overrides: {}, replacement: "" };
+  assert.deepEqual((await launchParams(runtime, { promptBaseline })).promptBaseline, promptBaseline);
+});
 
 // The global (~/.pi/agent) precedence and per-kind independence are covered
 // against injectable directories in packages/agent-runtime/src/custom-system-prompt.test.ts;

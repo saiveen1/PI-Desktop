@@ -6,7 +6,10 @@ Show one collapsed row per recorded attempt, with its time, record count and an
 error indicator when the directory contains an error. Entries without an attempt
 belong in a separate group. Open one attempt at a time; inside it, fold consecutive
 model responses together in recorded order. Only selecting a readable entry
-loads its body. Closing the attempt discards its expanded content.
+loads its body. For request entries, the instruction view separates system/developer
+text in observed order from tool declarations and identifies the available capture
+boundary. Keep raw recorded details accessible. Never reconstruct a missing or
+truncated request from current settings. Closing the attempt discards its expanded content.
 
 ### Generated-image overview
 

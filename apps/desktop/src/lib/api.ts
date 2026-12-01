@@ -1,6 +1,6 @@
 import { isProviderStreamIdleTimeoutMinutes, resolveProviderStreamIdleTimeoutMinutes } from "@pi-desktop/shared";
 import { isAgentOutputGuardSettings, resolveAgentOutputGuardSettings } from "@pi-desktop/shared";
-import { isConfigureSessionPersonaRequest, isPersonaCatalog, isSessionPersona, type ConfigureSessionPersonaRequest } from "@pi-desktop/shared";
+import { isConfigureSessionPersonaRequest, isPersonaCatalog, isPromptBaseline, isSessionPersona, type ConfigureSessionPersonaRequest } from "@pi-desktop/shared";
 import { isObserverGuardSettings, resolveObserverGuardSettings, resolveObserverGuardMode } from "@pi-desktop/shared";
 import type { CoreNotificationRequest, NotificationDeliveryResult, NotificationTarget } from "@pi-desktop/shared";
 import type { DelegationApprovalSnapshot, DelegationApprovalActionRequest, DelegationApprovalActionResult, DelegationApprovalExtendRequest, DelegationApprovalChangedEvent } from "@pi-desktop/shared";
@@ -530,6 +530,9 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
 }
 
 export function validateSettingsWrite(settings: AppSettings): AppSettings {
+  if (Object.hasOwn(settings, "promptBaseline") && !isPromptBaseline(settings.promptBaseline)) {
+    throw Object.assign(new Error("promptBaseline is invalid"), { errorCode: "INVALID_PARAMS" });
+  }
   if (Object.hasOwn(settings, "personas") && !isPersonaCatalog(settings.personas)) {
     throw Object.assign(new Error("personas is invalid"), { errorCode: "INVALID_PARAMS" });
   }

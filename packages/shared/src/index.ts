@@ -1,4 +1,5 @@
 export * from "./personas.js";
+export * from "./prompt-baseline.js";
 export * from "./activation.js";
 export * from "./protocol.js";
 export * from "./performance-diagnostics.js";

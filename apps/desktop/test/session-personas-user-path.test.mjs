@@ -134,13 +134,11 @@ function trigger(tree) { return tree.props.trigger(null).props; }
 const editablePrompt = (tree) => find(tree, "Textarea", (node) => !node.props.readOnly);
 const editButton = (tree, name) => find(tree, "Button", (node) => node.props["aria-label"] === `personas.editTemplate:${name}`);
 
-test("Instructions shows the uneditable built-in identity even with no custom templates", (t) => {
+test("the empty persona catalog does not duplicate or save the separate baseline editor", (t) => {
   const f = fixture(t);
   const card = f.settingsCard();
   const opening = find(card, "Textarea", (node) => node.props.readOnly);
-  assert.ok(opening, "the built-in opening is visible without opening a menu");
-  assert.equal(opening.props.value, "You are PI-Desktop, a coding agent. Answer in the user's language. Be concise, direct, and actionable.");
-  assert.equal(opening.props.onChange, undefined);
+  assert.equal(opening, undefined, "the baseline is edited independently of persona templates");
   assert.equal(editablePrompt(card), undefined);
   assert.equal(button(card, "personas.delete"), undefined);
   assert.equal(button(card, "common.save"), undefined);

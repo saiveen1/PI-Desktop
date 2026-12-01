@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, type AssistantMessage, type Context, type Models } from "@earendil-works/pi-ai";
-import type { SessionPersona, UiMessage } from "@pi-desktop/shared";
+import type { PromptBaseline, SessionPersona, UiMessage } from "@pi-desktop/shared";
 import { DesktopAgentRuntime, type RuntimeProviderConfig } from "./runtime.js";
 import { genericModelConfig } from "./model-capabilities.js";
 import { delegationPersona, personaSystemPrompt, restoredDelegationPersona, withPersonaPrefix } from "./persona-prompt.js";
@@ -35,7 +35,7 @@ function reply(content: AssistantMessage["content"]) {
   queueMicrotask(() => { stream.push({ type: "start", partial: message }); stream.push({ type: "done", reason: stopReason, message }); stream.end(message); });
   return stream;
 }
-function fixture(options: { persona?: SessionPersona | null; history?: UiMessage[]; delegate?: boolean; resume?: string; scratchDir?: string; readChild?: boolean } = {}) {
+function fixture(options: { persona?: SessionPersona | null; promptBaseline?: PromptBaseline; history?: UiMessage[]; delegate?: boolean; resume?: string; scratchDir?: string; readChild?: boolean } = {}) {
   const rows = new Map<string, UiMessage>();
   const requests: Array<{ model: string; prompt: string; context: Context }> = [];
   const errors: unknown[] = [];
@@ -57,7 +57,7 @@ function fixture(options: { persona?: SessionPersona | null; history?: UiMessage
   const runtime = new DesktopAgentRuntime({
     sessionId: "persona-fixture", mode: "agent", provider: provider("parent"), thinkingLevel: "off",
     commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
-    persona: options.persona, history: options.history, scratchDir: options.scratchDir,
+    persona: options.persona, promptBaseline: options.promptBaseline, history: options.history, scratchDir: options.scratchDir,
     customSystemPrompt: { replace: "The file persona opening.", append: "The file appendix." },
     projectInstructions: { entries: [{ source: "AGENTS.md", content: "Keep the project test rules." }] },
     subagents: [{ name: "worker", description: "Read fixture evidence", source: "user", tools: ["Read"],
@@ -65,7 +65,8 @@ function fixture(options: { persona?: SessionPersona | null; history?: UiMessage
     subagentProviders: { "fixture/child": provider("child") },
     host: { call: async <T>(method: string, params?: unknown): Promise<T> => {
       let result: unknown;
-      if (method === "tools.fileBatchCapabilities") result = { version: 1, supported: false };
+      if (method === "session.callTracePolicy") result = { enabled: false, rawEvents: false, maxEntryKiB: 256, quotaMiB: 128 };
+      else if (method === "tools.fileBatchCapabilities") result = { version: 1, supported: false };
       else if (method === "provider.delegationSnapshot") result = undefined;
       else if (method === "session.appendMessage") { const { message } = params as { message: UiMessage }; rows.set(message.id, message); }
       else if (method === "todos.get") result = { sessionId: "persona-fixture", todos: [] };
@@ -163,6 +164,32 @@ describe("session personas through actual main and child agent loops", () => {
       expect(requests[1].prompt, JSON.stringify(requests[1].context.messages.filter(row => row.role === "toolResult"))).toContain("Scoped nested fixture rules.");
       expect(requests.every(request => request.prompt.startsWith(personaSystemPrompt(selected)!))).toBe(true);
       expect(f.runtime.personaConfigurationBlocked()).toBe(false);
+    } finally { await f.runtime.dispose(); }
+  });
+
+  const suppressedBaselines: PromptBaseline[] = [
+    { version: 1, overrides: { "persona-precedence": "" } },
+    { version: 1, overrides: {}, replacement: "Whole runtime baseline." },
+  ];
+  it.each(suppressedBaselines)("does not revive suppressed persona precedence in a delegated request or its scoped refresh: %j", async promptBaseline => {
+    const selected = persona("first", true);
+    const f = fixture({ persona: selected, promptBaseline, delegate: true, readChild: true });
+    try {
+      await f.prompt(); expect(f.errors).toEqual([]);
+      const child = f.requests.filter(request => request.model === "child");
+      expect(child).toHaveLength(2);
+      expect(child[1].prompt).toContain("Scoped nested fixture rules.");
+      for (const { prompt } of [...child, f.requests[0]]) {
+        expect(prompt.startsWith(selected.definition.prompt)).toBe(true);
+        expect(prompt).not.toContain("Session persona precedence");
+      }
+      expect(child[0].prompt).toContain("Perform the specialist reading task.");
+      if (promptBaseline.replacement !== undefined) {
+        for (const request of child) {
+          expect(request.prompt).toContain(promptBaseline.replacement);
+          expect(request.prompt).not.toContain("Subagent work budget:");
+        }
+      }
     } finally { await f.runtime.dispose(); }
   });
 

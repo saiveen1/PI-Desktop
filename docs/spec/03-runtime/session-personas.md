@@ -65,7 +65,7 @@ available on a local session before moving to an unsupported backend.
 
 With no persona, the existing identity choice and every remaining section are
 unchanged. With one, its body replaces the product opening or SYSTEM.md opening,
-then a short precedence statement is included. Existing operational instructions,
+then the configurable `persona-precedence` template is included unless suppressed. Existing operational instructions,
 APPEND_SYSTEM.md, tools/skills, project instructions, memory, runtime identity and
 mode sections remain.
 
@@ -88,7 +88,7 @@ The switch defaults off and is disabled when no persona is selected. It affects
 only persona text, not tool, skill, model or permission inheritance.
 
 For a new opted-in delegation, copy the session snapshot once before constructing
-SubagentRun. Child system text becomes persona + precedence, delegation framing,
+SubagentRun. Child system text becomes persona + configured precedence (which can be empty), delegation framing,
 role definition, earned tool/skill/project guidance, and the run policy. Task.task
 is still a separate user message. Parent history is not copied.
 
@@ -108,9 +108,10 @@ management entry. Default has independent hover/focus help: it injects no sessio
 persona and keeps the existing mode, global/project instructions and SYSTEM.md
 configuration effective. Opening help must not select or clear a persona.
 Settings > Instructions places persona management before global instructions.
-It shows the built-in fallback identity opening verbatim, read-only and separate
-from the editable catalog. This does not resolve per-session SYSTEM.md overrides
-or show the rest of the prompt. Saved templates are visible without opening a menu.
+A separate, ordered baseline editor exposes built-in prompt templates independently
+of persona CRUD. An absent override uses the shipped text; an explicit empty
+string suppresses the section. Baseline edits do not mutate a persona snapshot
+or change tool grants. See [the baseline contract](editable-prompt-baseline.md). Saved templates are visible without opening a menu.
 The welcome surface is not the only place to configure it.
 
 A draft carries selection into first-session creation. Idle existing conversations

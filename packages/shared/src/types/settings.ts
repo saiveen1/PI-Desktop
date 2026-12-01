@@ -73,6 +73,8 @@ export type StartupAnimationSettings = {
 };
 
 export type AppSettings = {
+  /** Optional local Desktop prompt overrides; omission preserves shipped behavior. */
+  promptBaseline?: import("../prompt-baseline.js").PromptBaseline;
   /** Reusable persona templates; existing sessions retain their selected snapshots. */
   personas?: import("../personas.js").PersonaDefinition[];
   /** Unified AI delegation policy. Absent preserves legacy model opt-ins and pins. */

@@ -2390,6 +2390,10 @@ tool-call carriers with `model.provider` / `model.id`, not the account row id.
 
 ### 7.0.1 User custom system prompt files (issue #542)
 
+The [editable prompt baseline](editable-prompt-baseline.md) controls product-owned
+wording independently of file and persona selection. The defaults below apply
+when no relevant baseline override was saved; tool authorization remains native.
+
 An explicitly selected [session persona](session-personas.md) takes the identity
 opening instead of SYSTEM.md and supplies scoped identity/tone/style precedence.
 Absent selection preserves the following file-based behavior. Operational,

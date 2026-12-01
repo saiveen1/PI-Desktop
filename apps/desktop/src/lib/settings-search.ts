@@ -276,6 +276,8 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
     titleKey: "settings.instructions",
     group: "agent",
     keywordKeys: [
+      "promptBaseline.title",
+      "promptBaseline.replacement",
       "settings.instructionsGlobal",
       "settings.instructionsPath",
       "personas.title",

@@ -9,9 +9,11 @@ import { delegationReliabilitySettings, delegationDiagnostics } from "./delegati
 import { sessionLabels, sessionGroups, sessionDelegation, delegationDetails } from "./session-management.js";
 import { turnContext } from "../turn-context.js";
 import { conversationPersonas } from "../conversation-personas.js";
+import { promptBaseline } from "../prompt-baseline.js";
 export const en = {
   sidebarAdmin: { label: "Admin", tooltip: "Running as administrator. Lower-privilege apps, such as ordinary File Explorer, cannot drag files or folders into this window. Paste them or use the attachment picker instead." },
   personas: conversationPersonas.en,
+  promptBaseline: promptBaseline.en,
   turnContext: turnContext.en,
   outputGuard: outputGuard.en,
   observerGuard: observerGuard.en,

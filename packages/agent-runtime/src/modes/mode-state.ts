@@ -4,7 +4,7 @@
  * of a staged mode. The runtime asks it for the tool policy level and the
  * mode part of the system prompt; the runtime itself only wires it in.
  */
-import { modeStage, type Mode, type ModeDefinition, type ModePermission, type ModeTurnContext } from "@pi-desktop/shared";
+import { modeStage, promptBaselineText, type Mode, type ModeDefinition, type ModePermission, type ModeTurnContext, type PromptBaseline } from "@pi-desktop/shared";
 import { modePolicyLevel, offersAgentModeOnlyTools, ownModeDefinition } from "./mode-policy.js";
 import { composeModeInstructions, resolveModeInjects, type ModeArtifactReader } from "./stage-brief.js";
 
@@ -16,19 +16,10 @@ export type ModeTurnNoticeParams =
 /** Model requests a paused run's turn may still send to wrap up. */
 export const MODE_CLOSEOUT_MAX_REQUESTS = 3;
 
-/** System notice of the first turn after the user edited the run input. */
-export const MODE_INPUT_EDITED_PROMPT = [
-  "# Objective edited",
-  "The user edited the run input since the previous turn of this run. Earlier turns, the conversation and the artifacts may describe the previous version.",
-  "The run input in the brief above is the objective now: update the artifacts to it, and verify every acceptance criterion against it again before calling CompleteStage. Work already done counts only where it meets the edited objective.",
-].join("\n");
-
-/** System notice of a paused run's turn; never a user message. */
-export const MODE_CLOSEOUT_PROMPT = [
-  "# Run paused",
-  "The user paused this mode run while this turn was working on it. Do not start new work, and do not call CompleteStage.",
-  `Finish the tool call in progress if it is needed for a consistent state, then reply with a short handoff: what is done, what remains, and what the user has to decide. The host ends this turn after at most ${MODE_CLOSEOUT_MAX_REQUESTS} more model requests. The run continues only when the user resumes it.`,
-].join("\n");
+/** System notices; their wording never changes the actual run state or limits. */
+const closeoutValues = { maxRequests: String(MODE_CLOSEOUT_MAX_REQUESTS) };
+export const MODE_INPUT_EDITED_PROMPT = promptBaselineText(undefined, "mode-input-edited");
+export const MODE_CLOSEOUT_PROMPT = promptBaselineText(undefined, "mode-closeout", closeoutValues);
 
 function sameDefinition(left: ModeDefinition | undefined, right: ModeDefinition | undefined): boolean {
   if (left === right) return true;
@@ -193,19 +184,19 @@ export class RuntimeModeState {
   }
 
   /** The mode part of the system prompt. */
-  instructions(): string {
+  instructions(baseline?: PromptBaseline): string {
     const instructions = composeModeInstructions({
       modeId: this.currentModeId,
       definition: this.currentDefinition,
       modeTurn: this.turn,
       level: this.level(),
       injects: { enter: this.enterInjects, compaction: this.compactionInjects },
-    });
+    }, baseline);
     return [
       instructions,
-      ...(this.inputEdited && this.turn ? [MODE_INPUT_EDITED_PROMPT] : []),
-      ...(this.closingOut ? [MODE_CLOSEOUT_PROMPT] : []),
-    ].join("\n\n");
+      this.inputEdited && this.turn ? promptBaselineText(baseline, "mode-input-edited") : "",
+      this.closingOut ? promptBaselineText(baseline, "mode-closeout", closeoutValues) : "",
+    ].filter(Boolean).join("\n\n");
   }
 
   private dropTurn(): void {

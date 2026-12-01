@@ -5,6 +5,7 @@ import { IconChevronRight } from "../../../components/icons";
 import { Button } from "../../../components/ui";
 import { api } from "../../../lib/api";
 import { CopyButton } from "./shared";
+import { readSentInstructions } from "./sent-instructions";
 
 export type RunCallTraceTarget = CallTraceTarget & { remote?: boolean; answerMessageId?: string };
 
@@ -42,8 +43,14 @@ export function RunCallTrace({ sessionId, turnId, remote, answerMessageId }: Run
           setList({ status: "loading" });
           retry(value => value + 1);
         }} />
-        : list.value.length === 0 ? <p className="run-status-note">{t("callTrace.empty")}</p>
-        : <TraceDirectory sessionId={sessionId} turnId={turnId} entries={list.value} />}
+        : list.value.length === 0 ? <>
+          <p className="run-status-note">{t("callTrace.empty")}</p>
+          <p className="run-status-note">{t("callTrace.instructions.noCapture")}</p>
+        </>
+        : <>
+          <p className="run-status-note">{t("callTrace.instructions.find")}</p>
+          <TraceDirectory sessionId={sessionId} turnId={turnId} entries={list.value} />
+        </>}
     </section>
   );
 }
@@ -73,8 +80,11 @@ function TraceDirectory({ entries, ...target }: CallTraceTarget & { entries: Cal
 
 function AttemptEntries({ entries, time, ...target }: CallTraceTarget & { entries: CallTraceEntry[]; time: Intl.DateTimeFormat }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState<string>();
+  const [expanded, setExpanded] = useState<{ id: string; view: "instructions" | "raw" }>();
   const [batch, setBatch] = useState<string>();
+  const requests = entries.filter(entry => entry.kind === "request");
+  const requestNumber = new Map(requests.map((entry, index) => [entry.id, index + 1]));
+  const bodyId = useId();
   const runs = useMemo(() => {
     const result: CallTraceEntry[][] = [];
     for (const entry of entries) {
@@ -85,33 +95,50 @@ function AttemptEntries({ entries, time, ...target }: CallTraceTarget & { entrie
     return result;
   }, [entries]);
   const row = (entry: CallTraceEntry, index?: number) => {
-    const open = expanded === entry.id;
+    const open = expanded?.id === entry.id ? expanded.view : undefined;
+    const toggle = (view: "instructions" | "raw") => setExpanded(open === view ? undefined : { id: entry.id, view });
     const readable = entry.state === "complete" || entry.state === "truncated";
     const label = t(`callTrace.kind.${entry.kind}`) + (index === undefined ? "" : ` ${index + 1}`);
     const detail = t("callTrace.entry", { time: time.format(entry.at), format: t(`callTrace.format.${entry.format}`), state: t(`callTrace.state.${entry.state}`) });
     return <li key={entry.id}>
-      {readable ? <Button variant="ghost" className="run-call-trace-entry" data-trace-entry={entry.id} aria-expanded={open}
-        onClick={() => setExpanded(open ? undefined : entry.id)}>
+      {entry.kind === "request" && <Button variant="ghost" className="run-call-trace-entry run-call-trace-instructions"
+        aria-expanded={open === "instructions"} aria-controls={open === "instructions" ? bodyId : undefined}
+        onClick={() => toggle("instructions")}>
+        <span><IconChevronRight size={12} aria-hidden />{requests.length > 1
+          ? t("callTrace.instructions.request", { number: requestNumber.get(entry.id) })
+          : t("callTrace.instructions.title")}</span>
+      </Button>}
+      {open === "instructions" && <div id={bodyId} className="run-call-trace-instruction-view">
+        {readable ? <TraceBody {...target} entry={entry} instructions />
+          : <p className="run-status-note">{t(`callTrace.instructions.${entry.state}`)}</p>}
+      </div>}
+      {readable ? <Button variant="ghost" className="run-call-trace-entry" data-trace-entry={entry.id} aria-expanded={open === "raw"}
+        onClick={() => toggle("raw")}>
         <span><IconChevronRight size={12} aria-hidden />{label}</span><small>{detail}</small>
       </Button> : <span className="run-call-trace-entry"><span>{label}</span><small>{detail}</small></span>}
-      {open && <TraceBody {...target} id={entry.id} format={entry.format} />}
+      {open === "raw" && <TraceBody {...target} entry={entry} />}
     </li>;
   };
-  return <ul className="run-call-trace-list">{runs.map(run => {
-    const first = run[0];
-    if (run.length === 1) return row(first);
-    const open = batch === first.id;
-    return <li key={first.id}>
-      <Button variant="ghost" className="run-call-trace-entry" data-trace-responses aria-expanded={open}
-        onClick={() => { setBatch(open ? undefined : first.id); setExpanded(undefined); }}>
-        <span><IconChevronRight size={12} aria-hidden />{t("callTrace.kind.response")}</span><small>{t("callTrace.records", { total: run.length })}</small>
-      </Button>
-      {open && <ul className="run-call-trace-list">{run.map(row)}</ul>}
-    </li>;
-  })}</ul>;
+  return <>
+    {requests.length === 0 && entries[0]?.attempt !== 0 && <p className="run-status-note">{t("callTrace.instructions.noRequest")}</p>}
+    <ul className="run-call-trace-list">{runs.map(run => {
+      const first = run[0];
+      if (run.length === 1) return row(first);
+      const open = batch === first.id;
+      return <li key={first.id}>
+        <Button variant="ghost" className="run-call-trace-entry" data-trace-responses aria-expanded={open}
+          onClick={() => { setBatch(open ? undefined : first.id); setExpanded(undefined); }}>
+          <span><IconChevronRight size={12} aria-hidden />{t("callTrace.kind.response")}</span><small>{t("callTrace.records", { total: run.length })}</small>
+        </Button>
+        {open && <ul className="run-call-trace-list">{run.map(row)}</ul>}
+      </li>;
+    })}</ul>
+  </>;
 }
 
-function TraceBody({ sessionId, turnId, id, format }: CallTraceTarget & Pick<CallTraceEntry, "id" | "format">) {
+function TraceBody({ sessionId, turnId, entry: { id, format }, instructions = false }: CallTraceTarget & {
+  entry: Pick<CallTraceEntry, "id" | "format">; instructions?: boolean;
+}) {
   const { t } = useTranslation();
   const [body, setBody] = useState<Load<Awaited<ReturnType<typeof api.readCallTrace>>>>({ status: "loading" });
   const [revision, retry] = useState(0);
@@ -133,12 +160,52 @@ function TraceBody({ sessionId, turnId, id, format }: CallTraceTarget & Pick<Cal
     setBody({ status: "loading" });
     retry(value => value + 1);
   }} />;
+  if (instructions) return <SentInstructions format={format} result={body.value} />;
   const { body: text, state } = body.value;
   return <>
     {state !== "complete" && <p className="run-status-note">{t(`callTrace.state.${state}`)}</p>}
     {(state === "complete" || state === "truncated") && (text !== null
       ? <TraceText text={text} canFormat={state === "complete" && format === "json"} />
       : <p className="run-status-note">{t("callTrace.noBody")}</p>)}
+  </>;
+}
+
+function SentInstructions({ format, result }: {
+  format: CallTraceEntry["format"]; result: Awaited<ReturnType<typeof api.readCallTrace>>;
+}) {
+  const { t } = useTranslation();
+  const view = useMemo(() => readSentInstructions(format, result), [format, result]);
+  return <>
+    {view.source && <p className="run-status-note">{t(view.source === "http-body"
+      ? "callTrace.instructions.http" : "callTrace.instructions.adapter")}</p>}
+    {view.relay && <p className="run-status-note">{t("callTrace.instructions.relay")}</p>}
+    {view.state !== "available" && <p className="run-status-note">{t(`callTrace.instructions.${view.state}`)}</p>}
+    {(view.instructions.length > 0 || view.tools.length > 0) && <p className="run-status-note">
+      {t(view.redacted ? "callTrace.instructions.redacted" : "callTrace.instructions.privacy")}
+    </p>}
+    {view.instructions.length > 0 && <ol className="run-call-trace-instruction-parts">
+      {view.instructions.map(({ path, text, sectionKey, matches }) => <li key={JSON.stringify([path, sectionKey])}>
+        <div className="run-call-trace-instruction-source">
+          <code>{path}</code>
+          {sectionKey !== undefined && <span>{t("callTrace.instructions.section")} <code>{sectionKey}</code></span>}
+        </div>
+        {matches ? <ul className="run-call-trace-instruction-matches">
+          {matches.map(({ scope, keys }) => <li key={JSON.stringify([scope, keys])}>
+            {t(`callTrace.instructions.match.${scope}`)} <code>{keys.join(" · ")}</code>
+          </li>)}
+        </ul> : sectionKey === undefined && <small className="run-call-trace-instruction-source">{t("callTrace.instructions.originUnknown")}</small>}
+        {text === null ? <p className="run-status-note">{t("callTrace.instructions.removedSection")}</p>
+          : <pre className="run-call-trace-body" tabIndex={0} aria-label={t("callTrace.instructions.part", { field: sectionKey ?? path })}>{text}</pre>}
+      </li>)}
+    </ol>}
+    {view.tools.length > 0 && <div className="run-call-trace-instruction-tools">
+      <strong>{t("callTrace.instructions.tools")}</strong>
+      <ul>
+        {view.tools.map(({ path, name, removed }) => <li key={path}>
+          <code>{name}</code>{removed && <span> · {t("callTrace.instructions.removedTool")}</span>}
+        </li>)}
+      </ul>
+    </div>}
   </>;
 }
 

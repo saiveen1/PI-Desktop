@@ -36,7 +36,9 @@ selection atomically; forks keep their source snapshot.
 
 A selected persona replaces only the existing identity opening. Its body is the
 first Desktop-composed system text, followed by explicit scope/precedence
-wording and the existing runtime guidance. Persona precedence applies to
+wording and the existing runtime guidance by default. The [editable baseline](../spec/03-runtime/editable-prompt-baseline.md)
+amendment makes that wording visible and optional without relaxing tool grants.
+With the shipped wording, persona precedence applies to
 identity, tone and response style, not execution authorization, reporting
 contracts or task ownership. Upstream/provider constraints are not mutable here.
 

@@ -1,0 +1,12 @@
+.prompt-baseline-workbench { display: grid; grid-template-columns: minmax(170px, 240px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.prompt-baseline-index { display: grid; gap: 4px; min-width: 0; max-height: 560px; overflow-y: auto; }
+.prompt-baseline-index > div { display: grid; gap: 4px; min-width: 0; }
+.prompt-baseline-index button { justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 32px; }
+.prompt-baseline-group { margin: 12px 0 4px; }
+.prompt-baseline-editor { min-width: 0; }
+.prompt-baseline-overview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 480px; overflow-y: auto; }
+@media (max-width: 900px) {
+  .prompt-baseline-workbench { grid-template-columns: minmax(0, 1fr); }
+  .prompt-baseline-index { display: none; }
+}
+@media (min-width: 901px) { .prompt-baseline-mobile { display: none; } }

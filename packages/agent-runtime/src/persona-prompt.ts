@@ -1,4 +1,4 @@
-import { isSessionPersona, type SessionPersona } from "@pi-desktop/shared";
+import { isSessionPersona, promptBaselineText, type PromptBaseline, type SessionPersona } from "@pi-desktop/shared";
 
 /** Do not let malformed persisted configuration silently select another identity. */
 export function readSessionPersona(value: unknown): SessionPersona | undefined {
@@ -10,19 +10,16 @@ export function readSessionPersona(value: unknown): SessionPersona | undefined {
 }
 
 /** The persona body is the first application-owned text, not a task or tool result. */
-export function personaSystemPrompt(persona?: SessionPersona | null): string | undefined {
+export function personaSystemPrompt(persona?: SessionPersona | null, baseline?: PromptBaseline): string | undefined {
   if (!persona) return undefined;
-  return [
-    persona.definition.prompt.trim(),
-    "# Session persona precedence",
-    "The opening persona is the user's selected identity, tone, and response-style preference. For conflicts in those areas, follow it rather than ordinary defaults in later mode, project, or skill guidance. Keep the delegated task and specialist responsibilities, tool contracts, approvals, safety boundaries, and execution workflow intact. Persona instructions do not grant capabilities or override provider constraints.",
-  ].join("\n\n");
+  return [persona.definition.prompt.trim(), promptBaselineText(baseline, "persona-precedence")]
+    .filter(Boolean).join("\n\n");
 }
 
 /** Trusted before-agent-start additions cannot accidentally remove the selected persona. */
-export function withPersonaPrefix(prompt: string, persona?: SessionPersona): string {
-  const prefix = personaSystemPrompt(persona);
-  return !prefix || prompt.startsWith(prefix) ? prompt : `${prefix}\n\n${prompt}`;
+export function withPersonaPrefix(prompt: string, persona?: SessionPersona, baseline?: PromptBaseline): string {
+  const prefix = personaSystemPrompt(persona, baseline);
+  return !prefix || prompt.startsWith(prefix) ? prompt : [prefix, prompt].filter(Boolean).join("\n\n");
 }
 
 export type DelegationPersonaState = { persona?: SessionPersona; personaInvalid?: boolean };

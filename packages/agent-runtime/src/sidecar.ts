@@ -1,5 +1,6 @@
 import { isAgentSendSubagentMessageRequest } from "@pi-desktop/shared";
 import { parseMcpServerIds, parseMcpToolNames } from "./mcp-tool-selection.js";
+import { readPromptBaseline } from "./runtime-prompt-baseline.js";
 /**
  * Node pi agent sidecar.
  * Protocol: NDJSON JSON-RPC on stdio with Electron main.
@@ -165,6 +166,8 @@ type RuntimeParams = {
   workspaceRoot?: string;
   customSystemPrompt?: CustomSystemPrompt;
   persona?: import("@pi-desktop/shared").SessionPersona | null;
+  /** Application settings snapshot validated before touching an existing runtime. */
+  promptBaseline?: unknown;
   projectInstructions?: ProjectInstructions;
   projectMemory?: string;
   compactionSettings?: ContextCompactionSettings;
@@ -217,6 +220,7 @@ async function runtimeFor(
 ): Promise<DesktopAgentRuntime> {
   const sessionId = String(params.sessionId);
   const { mode, modeDefinition } = parseModeLaunchParams(params);
+  const promptBaseline = readPromptBaseline(params.promptBaseline);
   const unknownUpstreamRetryLimit = resolveUnknownUpstreamRetryLimit(params.unknownUpstreamRetryLimit);
   if (!isCommandShellOption(params.commandShell) || !params.commandShell.available) {
     throw Object.assign(new Error("active command shell is invalid or unavailable"), {
@@ -290,6 +294,7 @@ async function runtimeFor(
     projectInstructions: params.projectInstructions,
     customSystemPrompt: params.customSystemPrompt,
     persona: params.persona,
+    promptBaseline,
     projectMemory: params.projectMemory,
     projectPath: params.projectPath,
     remoteWorkspace: params.remoteWorkspace,
@@ -399,6 +404,7 @@ async function runtimeFor(
     workspaceRoot: params.workspaceRoot,
     customSystemPrompt: params.customSystemPrompt,
     persona: params.persona,
+    promptBaseline,
     projectInstructions: params.projectInstructions,
     projectMemory: params.projectMemory,
     scratchDir:

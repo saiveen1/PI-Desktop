@@ -55,9 +55,9 @@ class TurnTrace {
   private append(kind: CallTraceKind, attempt: number, data: TraceBody) {
     this.writer.append({ ...this.target, kind, attempt, id: randomUUID(), at: Date.now(), ...data });
   }
-  attempt(api: Api) {
+  attempt(api: Api, sources?: Readonly<Record<string, string>>) {
     const index = ++this.sequence;
-    return new CallTraceAttempt(api, this.limit, this.secrets, this.raw, (kind, body) => this.append(kind, index, body));
+    return new CallTraceAttempt(api, this.limit, this.secrets, this.raw, (kind, body) => this.append(kind, index, body), sources);
   }
   tool(event: AgentEvent) {
     if (event.type === "tool_execution_start") {

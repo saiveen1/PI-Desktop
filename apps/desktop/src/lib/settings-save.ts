@@ -1,7 +1,7 @@
 import { isNotificationSettings, type AppSettings, type NotificationSettings } from "@pi-desktop/shared";
 import { isAgentOutputGuardSettings, resolveAgentOutputGuardSettings } from "@pi-desktop/shared";
 import { isObserverGuardSettings, resolveObserverGuardSettings } from "@pi-desktop/shared";
-import { isPersonaCatalog, type PersonaDefinition } from "@pi-desktop/shared";
+import { isPromptBaseline, type PromptBaseline, isPersonaCatalog, type PersonaDefinition } from "@pi-desktop/shared";
 
 type Boundary = {
   read(): Promise<AppSettings>;
@@ -39,6 +39,15 @@ export function createSettingsWriter(boundary: Boundary) {
           observerGuard: { ...resolveObserverGuardSettings(latest.observerGuard), ...patch.observerGuard },
         }),
       }));
+    },
+    promptBaseline(change: (current: PromptBaseline) => PromptBaseline) {
+      return update(latest => {
+        const current = latest.promptBaseline ?? { version: 1, overrides: {} };
+        if (!isPromptBaseline(current)) throw new Error("Invalid saved prompt baseline");
+        const promptBaseline = change(current);
+        if (!isPromptBaseline(promptBaseline)) throw new Error("Invalid prompt baseline");
+        return { ...latest, promptBaseline };
+      });
     },
     personas(change: (catalog: readonly PersonaDefinition[]) => PersonaDefinition[]) {
       return update(latest => {

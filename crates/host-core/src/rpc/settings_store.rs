@@ -5,8 +5,15 @@ use super::{
 };
 use rusqlite::{Transaction, TransactionBehavior};
 
+#[path = "prompt_baseline.rs"]
+mod prompt_baseline;
+
 pub(super) fn persist(st: &AppState, mut params: Value) -> Result<Value, JsonRpcError> {
     validate_settings_value(&params)?;
+    if let Some(value) = params.get("promptBaseline") {
+        prompt_baseline::validate(value)
+            .map_err(|message| super::rpc_err(1002, message, "INVALID_PARAMS"))?;
+    }
     let stored = st.db.get_setting("app").map_err(call_trace::internal)?;
     let incoming_shell = params.get("defaultCommandShell").and_then(Value::as_str);
     let current_shell = effective_command_shell_id(stored.as_ref());

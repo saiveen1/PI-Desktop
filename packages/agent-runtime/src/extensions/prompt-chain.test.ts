@@ -7,9 +7,10 @@ import { DesktopAgentRuntime } from "../runtime.js";
 import { clearTrustedExtensionCache } from "./runner.js";
 
 it.each([
-  { names: ["A", "B"] },
-  { names: ["A", "B", "C"] },
-])("sends $names prompt additions in order without accumulating across turns", async ({ names }) => {
+  { names: ["A", "B"], replace: false },
+  { names: ["A", "B", "C"], replace: false },
+  { names: ["Persona fixture"], replace: true },
+])("sends $names extension changes without accumulating across turns (replace=$replace)", async ({ names, replace }) => {
   const root = mkdtempSync(join(tmpdir(), "pi-prompt-chain-"));
   const requests: Array<{ messages: Array<{ role: string; content: string }> }> = [];
   const server = createServer(async (request, response) => {
@@ -34,7 +35,7 @@ it.each([
         pi.on("before_agent_start", (event) => {
           if (event.messageType !== "user") return;
           if (!event.prompt) throw new Error("Missing user prompt");
-          return { systemPrompt: event.systemPrompt + "\\n\\nMARKER-${name}" };
+          return { systemPrompt: ${replace ? '"EXTENSION REPLACEMENT"' : 'event.systemPrompt'} + "\\n\\nMARKER-${name}" };
         });
       }`);
       return { id: name, entry, label: name, root, source: "plugin" as const };
@@ -42,8 +43,10 @@ it.each([
     runtime = new DesktopAgentRuntime({
       host: {
         call: async <T>(method: string): Promise<T> => {
+          if (method === "session.callTracePolicy") return { enabled: false, rawEvents: false, maxEntryKiB: 256, quotaMiB: 128 } as T;
           if (method === "tools.fileBatchCapabilities") return { version: 1, supported: false } as T;
-          if (method === "session.appendMessage") return undefined as T;
+          if (method === "provider.delegationSnapshot" || method === "session.appendMessage") return undefined as T;
+          if (method === "todos.get") return { sessionId: "prompt-chain-fixture", todos: [] } as T;
           throw new Error(`Unexpected host call: ${method}`);
         },
         onNotification: () => () => {},
@@ -60,6 +63,10 @@ it.each([
       },
       commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
       trustedExtensions: extensions,
+      ...(replace ? {
+        persona: { version: 1, definition: { id: "fixture", name: "Fixture", prompt: "CONFIGURED PERSONA BODY" }, revision: "b".repeat(64), inheritToSubagents: false },
+        promptBaseline: { version: 1, overrides: { "persona-precedence": "" } },
+      } : {}),
       onEvent: () => {},
     });
     await runtime.loadTrustedExtensions();
@@ -72,6 +79,10 @@ it.each([
     expect(prompts[0]).toContain(names.map((name) => `MARKER-${name}`).join("\n\n"));
     expect(prompts[1]).toBe(prompts[0]);
     for (const name of names) expect(prompts[1].split(`MARKER-${name}`)).toHaveLength(2);
+    if (replace) {
+      expect(prompts[1]).toMatch(/^CONFIGURED PERSONA BODY\n\nEXTENSION REPLACEMENT/);
+      expect(prompts[1]).not.toContain("Session persona precedence");
+    }
   } finally {
     await runtime?.dispose();
     server.closeAllConnections();

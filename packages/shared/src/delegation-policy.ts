@@ -1,3 +1,4 @@
+import { promptBaselineText, type PromptBaseline } from "./prompt-baseline.js";
 import type { SessionThinkingLevel } from "./types/models.js";
 import { isDelegationLimits, type DelegationLimits } from "./delegation-limits.js";
 
@@ -72,12 +73,11 @@ export function resolveDelegationRunPolicy(value?: Partial<DelegationRunPolicy>)
 }
 
 /** Model-facing explanation of the exact snapshot owned by this run. */
-export function describeDelegationRunPolicy(policy: Readonly<DelegationRunPolicy>): string {
-  return `Subagent work budget: ${policy.maxToolCalls || "unlimited"} tool calls; ${policy.maxDurationSeconds || "unlimited"} seconds. ` +
-    "State is saved automatically. TaskReport is optional; work never requires periodic model-authored reports. " +
-    `Budget exhaustion reserves one tool-free report request for at most ${policy.finalReportTimeoutSeconds} seconds. Explicit cancellation starts no report request. ` +
-    `Ordinary termination without a final report permits ${policy.reportRecoveryAttempts ?? 0} tool-free report recovery requests, each bounded by the same deadline. ` +
-    "These are the effective Subagent Scheduling settings; an active run keeps its starting snapshot.";
+export function describeDelegationRunPolicy(policy: Readonly<DelegationRunPolicy>, baseline?: PromptBaseline): string {
+  return promptBaselineText(baseline, "child-budget", {
+    maxToolCalls: String(policy.maxToolCalls || "unlimited"), maxDurationSeconds: String(policy.maxDurationSeconds || "unlimited"),
+    finalReportTimeoutSeconds: String(policy.finalReportTimeoutSeconds), recoveryAttempts: String(policy.reportRecoveryAttempts ?? 0),
+  });
 }
 
 export type DelegationFailurePolicy = {

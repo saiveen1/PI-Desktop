@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_RUNTIME_SYSTEM_PROMPT, isPersonaDefinition, PERSONA_LIMITS, type PersonaDefinition } from "@pi-desktop/shared";
+import { isPersonaDefinition, PERSONA_LIMITS, type PersonaDefinition } from "@pi-desktop/shared";
 import { Button, Field, Input, Textarea } from "../../components/ui";
 import { useAppStore } from "../../stores/app-store";
 import { SettingsCard, SettingsRow } from "./primitives";
@@ -89,9 +89,6 @@ export function ConversationPersonasSettings() {
         {t("personas.add")}
       </Button>}>
       <div className="settings-form-grid">
-        <Field label={t("personas.builtInOpening")}>
-          <Textarea readOnly value={DEFAULT_RUNTIME_SYSTEM_PROMPT} rows={2} className="font-mono" />
-        </Field>
         <p className="text-sm text-text-secondary">{t("personas.defaultHelp")}</p>
         <h4 className="text-sm font-medium">{t("personas.templates")}</h4>
         {atLimit ? <p className="text-sm text-text-secondary">{t("personas.limit", { count: PERSONA_LIMITS.count })}</p> : null}

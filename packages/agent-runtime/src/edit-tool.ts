@@ -4,8 +4,7 @@ import { isRecord } from "./agent-messages.js";
 
 const MAX_REPLACEMENTS = 200;
 
-export const preferredEditGuidance =
-  "Prefer Edit with `path` and `edits: [{old, new}]` for localized text replacements. Use source text already displayed, including shell output; Read only if the needed text is unknown or the host asks for it. Choose one form; never mix `edits`, line-anchored `ops`, or the legacy pair.";
+export { PROMPT_BASELINE_EDIT_GUIDANCE as preferredEditGuidance } from "@pi-desktop/shared";
 
 export const editDescription = [
   "Edit an existing file. Prefer `path` and `edits: [{old, new}]` for exact text replacements.",

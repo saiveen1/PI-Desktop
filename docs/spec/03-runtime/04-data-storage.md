@@ -389,7 +389,10 @@ failure code/status. It contains no prompt, answer, thinking or provider payload
 Bounded local call traces are a separate Host-owned diagnostic store, not part
 of this metadata or model history. Their index is addressed by session and
 turn; individual bodies can be truncated, unavailable or evicted without
-changing a chat message. Historical turns are never reconstructed. See the
+changing a chat message. A captured request envelope can optionally include
+`instructionSourceMatches` (payload field path, source keys and match scope),
+only within its existing byte budget. Older entries remain readable without
+these matches. Historical turns are never reconstructed. See the
 [decision](../../adr/local-call-traces.md) and [RPC contract](06-host-rpc-protocol.md).
 The final snapshot freezes elapsed time across reload. The existing metadata
 container round-trips it without a schema migration; legacy and plugin-imported

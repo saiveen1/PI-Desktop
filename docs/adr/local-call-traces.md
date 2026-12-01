@@ -15,6 +15,10 @@ remote-control responses. [Answer-scoped inspection](answer-scoped-model-inspect
 is the explicit opt-in exception for bounded tool-result excerpts. An
 unavailable or partial observation must not be shown as a complete wire capture.
 Only load the directory on opening a turn's details; read bodies separately.
+An instruction-only view projects retained request fields and separates tool
+declarations. Optional source matches describe exact occurrences in the scrubbed
+payload, not an inferred author. Never store a second copy of source text,
+exceed the capture limit for attribution, or silently fill missing history.
 
 Capture defaults on; retention limits and the master switch are device settings.
 Event-level capture is separately armed for one turn. No diagnostic is worth

@@ -16,6 +16,7 @@ import { persistUpdatePreference } from "./update-preference";
 import { SettingsCard, SettingsRow } from "./primitives";
 
 import { ConversationPersonasSettings } from "./ConversationPersonasSettings";
+import { PromptBaselineSettings } from "./PromptBaselineSettings";
 const ReleaseNotesDialog = lazy(() =>
   import("../../components/ReleaseNotesDialog").then((module) => ({
     default: module.ReleaseNotesDialog,
@@ -53,6 +54,7 @@ export function AgentInstructionsSection() {
   const globalDirty = global !== null && globalDraft !== global.content;
   return (
     <div className="settings-stack">
+      <PromptBaselineSettings />
       <ConversationPersonasSettings />
       <SettingsCard
         title={t("settings.instructionsGlobal")}

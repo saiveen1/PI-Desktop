@@ -13,11 +13,13 @@ This permission is independent of collecting new diagnostic bodies.
 
 ### Conversation personas
 
-Instructions contains a separate persona-template editor before the global
-instruction editor, using shared settings primitives. It shows the exact built-in
-identity opening as copyable, read-only text even with no custom templates. This
-is the built-in fallback, not a preview of the full composed system prompt or a
-SYSTEM.md override. Custom templates are listed with a direct Edit action that
+Instructions starts with the built-in prompt baseline editor, followed by the
+separate persona-template and global-instructions editors. Show shipped text,
+conditions and saved overrides (including deliberately blank sections) without
+requiring a persona. Offer individual reset and whole-baseline replacement,
+with one active editing surface and explicit save/cancel states. The catalog
+is not a historical request, a SYSTEM.md editor or a tool-permission control.
+Run details inspect the captured request for a particular turn and attempt. Custom templates are listed with a direct Edit action that
 opens the editor below the row. Create/edit/delete templates without mutating
 session snapshots. Explain the identity block, recommend persona-oriented
 content, and distinguish it from workflow and permission changes.

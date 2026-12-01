@@ -93,9 +93,11 @@ This edition strengthens the existing framework rather than replacing it.
   active request model and provider IDs, including after model changes, so it
   can answer identity questions and fill requested `AI-Model` trailers without
   guessing. This identifies the configured request, not undisclosed gateway routing.
-- **Conversation personas.** Instructions settings shows the read-only built-in
-  identity opening and lists reusable identity/tone/style templates for direct
-  editing. Select a persona beside the composer mode picker. Selection snapshots
+- **Prompt baseline and conversation personas.** Settings → Instructions exposes the
+  built-in prompt templates and their activation conditions. Edit, blank or reset a
+  section, or replace the baseline as a whole. Run details separately inspect the
+  retained instructions and tool declarations for a particular request attempt.
+  Reusable identity/tone/style templates remain separate. Select a persona beside the composer mode picker. Selection snapshots
   replace the default identity opening without changing modes or
   permissions. Optional child inheritance is off by default; resumed child chains
   retain their original persona even after the parent selection changes. Template

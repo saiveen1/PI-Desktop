@@ -4,6 +4,7 @@ import {
   createAssistantMessageEventStream,
   getCurrentSystemMessage,
   getCurrentSystemPrompt,
+  normalizeContext,
   getCurrentTools,
   toToolDeclaration,
   type AssistantMessage,
@@ -19,6 +20,7 @@ import {
   rebuildSystemTranscript,
   replaceSystemPrompt,
   systemTranscriptCheckpoint,
+  orderFoldedDesktopSections,
   systemPromptContent,
   removeTrailingAssistantMessages,
 } from "./system-transcript.js";
@@ -52,6 +54,13 @@ function estimateContextTokens(messages: AgentMessage[]) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("system transcript helpers", () => {
+  it("restores catalog order after replay while leaving extension slots and saved data unchanged", () => {
+    const head: SystemMessage = { role: "system", timestamp: 1, content: "", sections: { runtime: "R", context: "C", external: "X", skills: "S", "skill:a": "A" } };
+    const projected = orderFoldedDesktopSections(normalizeContext({ messages: [head] }));
+    expect(getCurrentSystemPrompt(projected.messages)).toBe("R\n\nS\n\nX\n\nA\n\nC");
+    expect(Object.keys(head.sections!)).toEqual(["runtime", "context", "external", "skills", "skill:a"]);
+    expect(orderFoldedDesktopSections(projected)).toBe(projected);
+  });
   it("removes failed trailing responses across cleanup deltas without changing system state", () => {
     const messages = [initial, user, assistant, delta, { ...assistant, timestamp: 3_000 }];
     const cleaned = removeTrailingAssistantMessages(messages);

@@ -1,12 +1,8 @@
+import { CHILD_PARENT_PREFLIGHT as PARENT_SHELL_OWNERSHIP } from "@pi-desktop/shared";
 import { isRecord } from "./agent-messages.js";
 
 /** Render the same division of work before dispatch and on the child's first request. */
-export const PARENT_SHELL_OWNERSHIP = "The parent owns shell preflight and command verification";
 export const SCOPED_TASK_GUIDANCE = `Use scope.write to constrain workspace writes. The scoped tools beside each role apply to a nonempty path list; [] also removes Edit and Write. Bash and opaque tools do not cross the boundary. ${PARENT_SHELL_OWNERSHIP}: perform mandatory workspace checks before dispatch (a standalone git status --short can be observed by the runtime; otherwise include the verified preflight facts in the brief), delegate the file work, then run applicable checks against the resulting changes. Do not assign git, builds or test commands to that child, widen its scope, or resume it just to explain this split. A resume keeps its original scope.`;
-
-export function scopedWorkGuidance(editable: boolean): string {
-  return `${PARENT_SHELL_OWNERSHIP}. ${editable ? "Implement the in-scope file changes and tests using your available tools." : "Complete the inspection or advice using your available tools; do not write files."} Shell portions of the brief (Git checks, formatting commands, builds, test execution) belong to the parent, not to this worker. Do not stop solely because you cannot run them. Name any remaining checks in your report; do not claim they passed. If a mandatory prerequisite is genuinely unmet, do not bypass it.`;
-}
 
 /** Only a previous observation, never a clean-tree certificate or authorization. */
 export class ParentGitObservation {

@@ -608,6 +608,29 @@
   overflow-wrap: anywhere;
 }
 
+.run-call-trace-instructions { font-weight: var(--font-weight-semibold); }
+.run-call-trace-instruction-view {
+  margin: 4px 0 8px;
+  padding: 0 8px 8px;
+  border-inline-start: 2px solid var(--ds-border);
+  color: var(--ds-text-primary);
+}
+.run-call-trace-instruction-parts,
+.run-call-trace-instruction-matches,
+.run-call-trace-instruction-tools ul { margin: 8px 0; padding-inline-start: 18px; }
+.run-call-trace-instruction-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--ds-text-muted);
+}
+.run-call-trace-instruction-view code { overflow-wrap: anywhere; }
+.run-call-trace-instruction-view .run-call-trace-body { background: var(--ds-bg-inset); }
+.run-call-trace-instruction-view .run-call-trace-body:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
 .run-status-announcement {
   position: absolute;
   width: 1px;

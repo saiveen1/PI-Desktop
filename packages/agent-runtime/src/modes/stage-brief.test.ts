@@ -134,6 +134,30 @@ describe("mode instructions in the system prompt", () => {
     expect(instructions).not.toContain("CompleteStage");
   });
 
+  it("customizes run wrappers without changing external mode and stage text, run data, artifacts, or gates", () => {
+    const state = { modeId: "release", definition: release, level: "contract" as const, modeTurn: turn(),
+      injects: { enter: ["EXTERNAL ON ENTER"], compaction: ["EXTERNAL ON COMPACTION"] } };
+    const edited = composeModeInstructions(state, { version: 1, overrides: {
+      "mode-run-header": "Custom brief for {{modeId}}/{{stageId}} on {{runId}}.", "mode-on-enter": "", "mode-on-compaction": "Custom restoration note.",
+    } });
+    expect(edited).toContain("Custom brief for release/draft on run-7.");
+    expect(edited).not.toContain("# On entering this stage");
+    expect(edited).toContain("Custom restoration note.\n\nEXTERNAL ON COMPACTION");
+    const replaced = composeModeInstructions(state, { version: 1, overrides: {}, replacement: "" });
+    for (const text of ["Release mode prompt.", "Draft notes for version 2.0", "<run-input>\nversion 2.0\n</run-input>", "Artifact `notes`", "EXTERNAL ON ENTER", "EXTERNAL ON COMPACTION"]) expect(replaced).toContain(text);
+    for (const header of ["# Mode run", "# Stage instructions", "# On entering", "# Context restored", "Stage permission:", "Call CompleteStage", CONTRACT_MODE_POLICY_PROMPT]) expect(replaced).not.toContain(header);
+  });
+
+  it("applies the Goal work override to the resolved artifact path without changing the run brief", () => {
+    const state = { modeId: "goal", definition: goal(), level: "agent" as const,
+      modeTurn: turn({ stageId: "work", artifactPaths: { goal: ".pi/goals/run-7.md" } }) };
+    const edited = composeModeInstructions(state, { version: 1, overrides: { "mode-goal-work": "Audit {{artifacts.goal.path}}." } });
+    expect(edited).toContain("# Stage instructions\nAudit .pi/goals/run-7.md.");
+    expect(edited).toContain("# Mode run");
+    expect(edited).not.toContain("Work autonomously toward the objective");
+    expect(composeModeInstructions(state, { version: 1, overrides: { "mode-goal-work": "" } })).not.toContain("# Stage instructions");
+  });
+
   it("adds inject sections only when they were resolved", () => {
     const base = { modeId: "release", definition: release, modeTurn: turn(), level: "contract" as const };
     const none = composeModeInstructions({ ...base, injects: { enter: [], compaction: [] } });

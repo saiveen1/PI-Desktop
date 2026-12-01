@@ -159,6 +159,15 @@ function assistantMessage(overrides: {
 }
 
 describe("composeSubagentSystemPrompt", () => {
+  it("replaces child boilerplate without replacing the delegated role or external project text", () => {
+    const options = { definition: definition(), guidance: ["Project guide"], toolNames: ["Read"], writeScope: [] };
+    const replace = composeSubagentSystemPrompt({ ...options, promptBaseline: { version: 1, overrides: {}, replacement: "Custom baseline" } });
+    expect(replace).toBe(["Custom baseline", options.definition.prompt, "Project guide"].filter(Boolean).join("\n\n"));
+    const edited = composeSubagentSystemPrompt({ ...options, promptBaseline: { version: 1, overrides: { "child-report": "", "child-opening": "Use {{tools}}." } } });
+    expect(edited).toContain("Use Read.");
+    expect(edited).not.toContain("Your final message is the report");
+    expect(edited).toContain("This delegation may not write any file");
+  });
   it("states the read-only boundary and keeps project guidance last", () => {
     const prompt = composeSubagentSystemPrompt({
       definition: definition(),

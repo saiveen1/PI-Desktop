@@ -33,9 +33,12 @@ Use isolated synthetic data and a stubbed model transport for automated checks.
 
 1. Start from an old profile with no persona fields. The default/file-based
    identity, modes and permissions are unchanged after the schema-35 upgrade.
-2. Open Settings > Instructions. Even with an empty custom catalog, persona
-   management shows the verbatim built-in opening before global instructions.
-   Verify that it can be copied but not edited, deleted, or saved as a template.
+2. Open Settings > Instructions. Even with no persona templates, the separate
+   baseline editor exposes the built-in opening and conditional sections. Blank
+   persona precedence, save, select a persona, and send in a fresh local chat.
+   Inspect the recorded attempt: persona present, precedence absent; tools are
+   separate. Reset restores the shipped wording for a new request, not old traces.
+   An explicit empty whole replacement must not fall back to built-in text.
    Create a custom template and confirm it is immediately visible in the list.
    Use its row's Edit action to change and then delete it without opening a menu.
    Reject duplicate IDs, empty names/prompts and oversized UTF-8 content without

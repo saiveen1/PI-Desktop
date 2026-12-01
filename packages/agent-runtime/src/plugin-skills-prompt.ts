@@ -1,3 +1,4 @@
+import { promptBaselineText, type PromptBaseline } from "@pi-desktop/shared";
 import type { PluginSkillDef } from "./plugin-skills.js";
 
 export type { PluginSkillDef };
@@ -11,11 +12,7 @@ export const SKILL_TOOL_NAME = "Skill";
  * through the `Skill` tool when the model decides a skill applies, so a long
  * document costs nothing until it is needed.
  */
-const SKILLS_HEADER = [
-  "# Skills",
-  "",
-  `Plugins have taught you the following skills. Each entry is a set of instructions you can load with the \`${SKILL_TOOL_NAME}\` tool by passing its exact id. When a task matches a skill's description, load the skill first and follow it; do not guess at its content. Load each skill at most once per task.`,
-].join("\n");
+const skillsHeader = (baseline?: PromptBaseline) => promptBaselineText(baseline, "skills-header", { skillTool: SKILL_TOOL_NAME });
 
 export const SKILL_SECTION_PREFIX = "skill:";
 
@@ -25,16 +22,16 @@ function skillEntry(skill: PluginSkillDef): string {
 }
 
 /** Stable entry identities let Pi append only the changed or revoked skill. */
-export function pluginSkillsPromptSections(skills: readonly PluginSkillDef[]): Record<string, string> {
+export function pluginSkillsPromptSections(skills: readonly PluginSkillDef[], baseline?: PromptBaseline): Record<string, string> {
   if (!skills.length) return {};
   return Object.fromEntries([
-    ["skills", SKILLS_HEADER],
+    ["skills", skillsHeader(baseline)],
     ...[...skills].sort((a, b) => a.id.localeCompare(b.id))
       .map((skill) => [`${SKILL_SECTION_PREFIX}${skill.id}`, skillEntry(skill)]),
   ]);
 }
 
-export function pluginSkillsPrompt(skills: PluginSkillDef[]): string | undefined {
+export function pluginSkillsPrompt(skills: PluginSkillDef[], baseline?: PromptBaseline): string | undefined {
   if (!skills.length) return undefined;
-  return `${SKILLS_HEADER}\n\n${skills.map(skillEntry).join("\n")}`;
+  return [skillsHeader(baseline), skills.map(skillEntry).join("\n")].filter(Boolean).join("\n\n");
 }

@@ -31,6 +31,7 @@ import { orderSystemRows, SystemTranscriptJournal } from "./system-transcript-jo
 import { planWorkspaceRequiredResult } from "./plan-workspace-error.js";
 import { accountModelStream } from "./request-usage.js";
 import { RuntimeCallTrace } from "./call-trace.js";
+import { requestInstructionSources } from "./request-instruction-sources.js";
 import { modeToolDenial, retainModeToolDeclaration, withModeExecutionGuard } from "./mode-tool-access.js";
 import { restoreHostedSearchReplay } from "./hosted-search-replay.js";
 import { requestExtensionUi } from "./extensions/ui-request.js";
@@ -41,14 +42,14 @@ import { textToolCallDiagnostic } from "./text-tool-call.js";
 import { TurnCorrectionPolicy } from "./turn-correction-policy.js";
 import type { ObserverGuardRuntimeConfig, ObserverRuntimeBlock } from "./observer-guard.js";
 import { finishRuntimeTurn, finishDiagnosticMessage, recordRuntimeObserverSkip } from "./runtime-turn-finalization.js";
-import { PROGRESS_TURN_NUDGE, isProgressOnlyAssistantTurn } from "./progress-turn.js";
+import { isProgressOnlyAssistantTurn } from "./progress-turn.js";
 export { isProgressOnlyAssistantTurn } from "./progress-turn.js";
 import { diagnosticsForMessage, runDiagnosticsProviderEvent } from "./run-diagnostics.js";
 import type { AgentOutputGuardSettings } from "@pi-desktop/shared";
 import { computerUseDescription, computerUseParameters } from "./computer-use/tool.js";
 import { imageGenerationDescription, imageGenerationParameters } from "./image-generation/tool.js";
 import { todoWriteDescription, todoWriteParameters } from "./todo-tool.js";
-import { editDescription, editParameters, preferredEditGuidance, prepareEditArguments } from "./edit-tool.js";
+import { editDescription, editParameters, prepareEditArguments } from "./edit-tool.js";
 import { createJevClassifierTool } from "./jev-classifier-tool.js";
 import { CODEMODE_TOOL_NAME } from "./codemode/limits.js";
 import { createSessionCodemodeTool } from "./codemode/session.js";
@@ -98,7 +99,10 @@ import {
   type Usage,
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
-import { delegationPersona, personaSystemPrompt, readSessionPersona, withPersonaPrefix } from "./persona-prompt.js";
+import { delegationPersona, readSessionPersona, withPersonaPrefix } from "./persona-prompt.js";
+import { promptBaselineText, type PromptBaseline } from "@pi-desktop/shared";
+import { commandShellGuidance, composeRuntimeBaseline, contextBudgetPrompt, formatScratchDirForShell, readPromptBaseline, samePromptBaseline, scratchDirectoryPrompt, shellScratchVariable, shellSyntaxGuidance } from "./runtime-prompt-baseline.js";
+export { commandShellGuidance, formatScratchDirForShell, isolatedWorkspaceGuidance } from "./runtime-prompt-baseline.js";
 import {
   DEFAULT_COMMAND_TIMEOUT_MS,
   OAUTH_AUTH_KIND,
@@ -166,7 +170,6 @@ import {
   subagentModelKey,
   type ProposalKind,
   type SubagentPermission,
-  GEN_UI_SKILL_ID,
   withoutReasoningReplayPlaceholder,
 } from "@pi-desktop/shared";
 import { createStreamCoalescer, type StreamCoalescer } from "./stream-coalescer.js";
@@ -230,6 +233,7 @@ import {
   removeTrailingAssistantMessages,
   rebuildSystemTranscript,
   replaceSystemPrompt,
+  orderFoldedDesktopSections,
   systemPromptContent,
 } from "./system-transcript.js";
 import {
@@ -287,10 +291,7 @@ import {
   type SubagentRunResult,
   type SubagentToolOutcome,
 } from "./subagent.js";
-import {
-  composeModeSystemPrompt,
-  DEFAULT_RUNTIME_SYSTEM_PROMPT,
-} from "./mode-prompts.js";
+import { composeModeSystemPrompt } from "./mode-prompts.js";
 import { RuntimeModeState, type ModeTurnNoticeParams } from "./modes/mode-state.js";
 import {
   COMPLETE_STAGE_TOOL_NAME,
@@ -804,20 +805,6 @@ function pathInstructionScope(path: string): string {
   return slash >= 0 ? normalized.slice(0, slash) || "/" : ".";
 }
 
-/**
- * Appended for one automatic re-run after a turn that produced nothing the
- * user can see. Two shapes were observed: a wholly empty response, and a
- * finished conclusion written into reasoning while the visible text stayed
- * empty. The same nudge covers both, because both need the same next move.
- */
-const SILENT_TURN_NUDGE = [
-  "<no_output_recovery>",
-  "Your previous turn ended with no visible text and no tool call, so the user saw nothing happen.",
-  "Your reasoning is never shown to the user. If you already reached the answer, state it now in plain text.",
-  "Otherwise continue the unfinished work, starting with one sentence about what you are doing.",
-  "</no_output_recovery>",
-].join("\n");
-
 
 /**
  * Some OpenAI-style models emit their internal parallel-call wrapper as
@@ -912,25 +899,6 @@ const CONTEXT_REMINDER_RATIO = 0.15;
 /** Close enough to the boundary that the next turn is likely to cross it. */
 const CONTEXT_FALLBACK_REMINDER_TOKENS = 2_000;
 
-function contextBudgetReminder(remaining: number): string {
-  return [
-    "<context_budget>",
-    `About ${remaining.toLocaleString("en-US")} tokens of working context remain before this conversation is compacted.`,
-    "Start closing out: write anything durable to files, and prefer targeted reads over broad exploration.",
-    "The runtime manages compaction automatically; continue the current task.",
-    "</context_budget>",
-  ].join("\n");
-}
-
-function contextFallbackReminder(): string {
-  return [
-    "<context_budget>",
-    "The working context is at its limit: the next request compacts this conversation automatically.",
-    "Write down now, in this turn, whatever must survive — file paths, decisions, and the exact next step — because unsummarized detail will not be available afterwards.",
-    "</context_budget>",
-  ].join("\n");
-}
-
 
 export type PluginToolDef = {
   /** Present only on tools resolved from a user MCP server by Electron main. */
@@ -996,6 +964,7 @@ export type AgentRuntimeOptions = {
   /** pi-compatible SYSTEM.md / APPEND_SYSTEM.md resolved for the session (issue #542). */
   customSystemPrompt?: CustomSystemPrompt;
   persona?: import("@pi-desktop/shared").SessionPersona | null;
+  promptBaseline?: PromptBaseline;
   /** Session-bound workspace root used for path-scoped instruction requests. */
   projectPath?: string;
   /** Remote tool root. Model requests and runtime state remain on this machine. */
@@ -1080,6 +1049,7 @@ export type RuntimeMatchConfig = {
   trustedExtensions?: TrustedExtensionSpec[];
   customSystemPrompt?: CustomSystemPrompt;
   persona?: import("@pi-desktop/shared").SessionPersona | null;
+  promptBaseline?: PromptBaseline;
   projectInstructions?: ProjectInstructions;
   projectMemory?: string;
   projectPath?: string;
@@ -1270,56 +1240,6 @@ const TOOL_ABORT_GRACE_MS = 10_000;
 const MAX_TOOL_PROGRESS_CHARS = 64 * 1024;
 const TOOL_PROGRESS_TRUNCATION_MARKER =
   "\n\n[tool output progress truncated]\n\n";
-
-function shellScratchVariable(shell: CommandShellOption): string {
-  switch (shell.dialect) {
-    case "powershell":
-      return "$env:PI_SCRATCH_DIR";
-    case "cmd":
-      return "%PI_SCRATCH_DIR%";
-    case "posix":
-      return "$PI_SCRATCH_DIR";
-  }
-}
-
-function shellSyntaxGuidance(shell: CommandShellOption): string {
-  switch (shell.dialect) {
-    case "powershell":
-      return "Use native Windows PowerShell syntax and Windows paths such as `C:\\work\\file.txt` or `.\\file.txt`.";
-    case "cmd":
-      return "Use native cmd.exe syntax and Windows paths such as `C:\\work\\file.txt` or `.\\file.txt`.";
-    case "posix":
-      return "Use native POSIX shell syntax and forward-slash paths such as `/work/file.txt` or `./file.txt`.";
-  }
-}
-
-export function formatScratchDirForShell(
-  shell: CommandShellOption,
-  scratchDir?: string,
-): string | undefined {
-  if (!scratchDir) return undefined;
-  if (shell.dialect === "posix") {
-    // POSIX shells (including Git Bash on Windows) require forward slashes.
-    return scratchDir.replaceAll("\\", "/");
-  }
-  return scratchDir;
-}
-
-export function commandShellGuidance(
-  shell: CommandShellOption,
-  scratchDir?: string,
-): string {
-  const scratchVariable = shellScratchVariable(shell);
-  const formattedScratch = formatScratchDirForShell(shell, scratchDir);
-  const scratch = formattedScratch
-    ? `The session scratch directory is \`${formattedScratch}\`; use ${scratchVariable} for it and keep temporary files there.`
-    : `When PI_SCRATCH_DIR is available, use ${scratchVariable} for the session scratch directory and keep temporary files there.`;
-  return [
-    `Shell commands run through ${shell.label} (${shell.id}). The protocol tool remains named Bash for compatibility, even when the active shell is PowerShell or cmd.`,
-    shellSyntaxGuidance(shell),
-    scratch,
-  ].join(" ");
-}
 
 function commandShellToolDescription(
   shell: CommandShellOption,
@@ -1637,23 +1557,6 @@ export function delegateWorktreeNote(settlement: DelegateWorktreeSettlement, res
   }
 }
 
-/**
- * System-prompt rules for an isolated session (ADR 0329): the workspace is a
- * separate git worktree that the user merges from the app.
- */
-export function isolatedWorkspaceGuidance(): string {
-  return [
-    "Isolated session: the advertised workspace is a separate git worktree on its own branch; the user's main project checkout is outside it.",
-    "Edit, build, and test only inside this workspace and never change files in the main checkout.",
-    "The worktree is a fresh checkout, so install dependencies first when a build or test needs them.",
-    "Start dev servers only on the 10 ports beginning at the PI_PORT environment variable.",
-    "Do not switch branches, rebase, or reset in this worktree; the user merges its branch into the project from the app.",
-    "To resolve a merge conflict here, remove the conflict markers from text files, and stage binary or deleted files with git add or git rm.",
-    "MCP tools act on the main project, not on this workspace.",
-    "Subagents that can Write or Edit work in their own worktrees and are merged back when they finish; their report states the merge result.",
-  ].join(" ");
-}
-
 export class DesktopAgentRuntime {
   private agent: Agent;
   private models: Models;
@@ -1679,7 +1582,8 @@ export class DesktopAgentRuntime {
   private onEvent: (envelope: AgentEventEnvelope) => void;
   private onDiagnostic: (diagnostic: AgentRuntimeDiagnostic) => void;
   private streamSink: StreamCoalescer;
-  private baseSystemPrompt: string;
+  private readonly baseSystemPrompt: string;
+  private readonly promptBaseline?: PromptBaseline;
   private customSystemPrompt?: CustomSystemPrompt;
   private readonly persona?: import("@pi-desktop/shared").SessionPersona;
   private planningState: PlanningState;
@@ -1990,6 +1894,7 @@ export class DesktopAgentRuntime {
     this.workspaceRoot = opts.remoteWorkspace ? undefined : opts.workspaceRoot?.trim() || undefined;
     this.customSystemPrompt = opts.customSystemPrompt;
     this.persona = readSessionPersona(opts.persona);
+    this.promptBaseline = readPromptBaseline(opts.promptBaseline);
     this.baseProjectInstructions = opts.projectInstructions;
     this.projectInstructions = opts.projectInstructions;
     this.projectMemory = opts.projectMemory?.trim() || undefined;
@@ -2009,59 +1914,13 @@ export class DesktopAgentRuntime {
     this.fullEntries = this.historyToEntries(this.transcriptHistory, seed.compaction?.throughMessageId);
     this.uniqueToolCalls = createToolCallIdentity(this.fullEntries.map((entry) => entry.message));
     this.delegationChains.hydrate(rebuildChainsFromTranscript(this.transcriptHistory));
-    // Parts: [0] is the product persona; [1:] are operational rules a custom
-    // SYSTEM.md must not remove (tool guidance, delegation, scratch, skills).
-    const defaultSystemPromptParts = [
-      DEFAULT_RUNTIME_SYSTEM_PROMPT,
-      // Workflow rules.
-      "Complete the requested work and relevant checks without expanding scope. Preserve unrelated user changes. Resolve recoverable blockers yourself.",
-      // Visibility rules.
-      "Before each tool batch, briefly state its purpose. Keep the user informed during long work. The final response must state the outcome, verification, and remaining blockers. Never claim actions or checks you did not perform.",
-      // File-reference formatting.
-      "File references: when citing a real local file, use a Markdown link with a short label and the exact absolute path as its target, e.g. [file.ts](/workspace/src/file.ts:42). Add only a starting line (:line or :line:column) when useful; do not use ranges or GitHub #L anchors. Wrap destinations containing spaces in angle brackets. Do not wrap links in backticks or use file://, vscode://, or https:// for local files. When citing a file from a referenced conversation, preserve its known exact local path even in another project. Never rebase it onto the current project or guess an absolute path from a filename. Use code text for unavailable or unidentified files.",
-      // Delegation steering (ADR 0089).
-      ...(this.subagents.length
-        ? [
-            `## Delegation
-Do the work yourself by default. Delegate only bounded, independent tasks with a clear benefit over direct execution.
-No recursive delegation, duplicate work, or agent debates.
-If the user names an expert, use that exact role. Copy only the user's exact relevant words into Task.userRequest; put your additions in Task.task. Do not substitute a role or add conflicting instructions. If the role is unavailable or the relevant text is unclear, tell the user or ask for clarification.
-Allow at most one optional review pass unless the user requests more. Fix and retest concrete, in-scope defects without restarting broad reviews.
-Do not invent objections or turn speculative risks into blockers. Stop when the requested work is complete and relevant checks pass, or report a genuine blocker.`,
-            "Inspect model descriptions with TaskModels only when preparing delegation.",
-          ]
-        : []),
-      // Editing workflow.
-      `Editing workflow: inside the advertised workspace, use Write for new files or intentional whole-file rewrites. ${preferredEditGuidance} Never modify the same path concurrently. Do not use shell apply_patch, git apply, patch, or hand-edited unified-diff files. On failure, classify the cause before retrying: fix malformed syntax or conflicting ranges directly; review complete revealed lines or Read stale/incomplete context. After three failed edit attempts on the same path exhaust the runtime's recovery budget in one user turn, stop editing that path, report the exact error, and continue unblocked work. Provenance recovery has bounded grace; HOST_OVERLOADED uses a separate admission budget and calls for checking capacity, not rewriting patches. Never automatically replay commands whose effects are unknown. For an authorized worktree outside the advertised workspace, use a guarded, deterministic Bash edit that aborts on unexpected content, then verify the diff.`,
-      // Shell dialect and scratch variable are selected by host-core.
-      commandShellGuidance(this.commandShell),
-      // Session scratch directory (D114).
-      ...(this.scratchDir
-        ? [
-            `Store ad-hoc temporary and intermediate files in the session scratch directory using ${shellScratchVariable(this.commandShell)}. Workspace writes must be task-related project files or required toolchain outputs. Scratch persists across turns and is deleted with the session.`,
-          ]
-        : []),
-      // Inline visualizations (ADR gen-ui-inline-visualization).
-      ...(this.visualizationsDir
-        ? [
-            `Visualization directory (absolute paths only, .html fragments only; see the ${GEN_UI_SKILL_ID} skill): \`${this.visualizationsDir}\``,
-          ]
-        : []),
-      // Isolated session (ADR 0329).
-      ...(this.workspaceRoot ? [isolatedWorkspaceGuidance()] : []),
-    ];
-    // A custom SYSTEM.md replaces only the product persona line, never the
-    // operational rules in the default parts: tool guidance, delegation
-    // steering and scratch mechanics keep the desktop working (issue #542).
-    this.baseSystemPrompt = [
-      (
-        personaSystemPrompt(this.persona) ??
-        opts.customSystemPrompt?.replace ??
-        opts.systemPrompt ??
-        DEFAULT_RUNTIME_SYSTEM_PROMPT
-      ).trim(),
-      ...defaultSystemPromptParts.slice(1),
-    ].join("\n\n");
+    this.baseSystemPrompt = composeRuntimeBaseline({
+      baseline: this.promptBaseline, persona: this.persona,
+      externalOpening: opts.customSystemPrompt?.replace ?? opts.systemPrompt,
+      commandShell: this.commandShell, hasSubagents: this.subagents.length > 0,
+      hasScratch: Boolean(this.scratchDir), visualizationsDir: this.visualizationsDir,
+      isolated: Boolean(this.workspaceRoot),
+    });
     this.refreshToolDeclarationPolicy();
     this.restoreDeferredToolsFromContext();
     const tools = this.declaredTools();
@@ -2145,7 +2004,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         );
         // Both output clamps, ours and pi-ai's inside `streamSimple`, must see
         // the instructions the adapter sends, not every superseded snapshot.
-        const requestContext = requestTranscript(m, context);
+        const projected = requestTranscript(m, context);
+        const requestContext = this.promptBaseline && projected !== context ? orderFoldedDesktopSections(projected) : projected;
         const attemptOptions: SimpleStreamOptions = {
           ...hookedOptions,
           // The low-level omit-thinking path needs the same context-aware cap as streamSimple.
@@ -2185,7 +2045,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               }), since => {
                 if (!this.disposed && !this.runCancelled && diagnostics === this.runDiagnostics)
                   this.setAgentActivity({ phase: "waiting-model", since, slow: true });
-              }, trace?.attempt(m.api)), this.turnCorrections.settings));
+              }, trace?.attempt(m.api, requestInstructionSources(this.composedSections, this.persona, this.customSystemPrompt,
+                this.projectInstructions, this.projectMemory, this.modeState.instructions(this.promptBaseline)))), this.turnCorrections.settings));
         };
         const readPluginContext = this.readPluginModelContext;
         const retryStream = createProviderRetryStream(
@@ -2485,15 +2346,15 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   private composeSystemPrompt(): string {
-    const projectPrompt = projectInstructionsPrompt(this.projectInstructions);
-    const memoryPrompt = projectMemoryPrompt(this.projectMemory);
+    const projectPrompt = projectInstructionsPrompt(this.projectInstructions, this.promptBaseline);
+    const memoryPrompt = projectMemoryPrompt(this.projectMemory, this.promptBaseline);
     const optionalToolsPrompt = this.optionalToolsPrompt();
     this.composedSections = {
       runtime: this.baseSystemPrompt,
       ...(this.trackToolActivation && this.declarationPolicy ? {
         [TOOL_ACTIVATION_SECTION]: toolActivationSection(this.declarationPolicy.key, this.activeDeferredToolNames),
       } : {}),
-      ...pluginSkillsPromptSections(this.pluginSkills),
+      ...pluginSkillsPromptSections(this.pluginSkills, this.promptBaseline),
       // The resumable-delegation list deliberately stays out: it changes on
       // every settlement, and a system-prompt change rewrites the request
       // prefix provider prompt caches key on (ADR 0337). `TaskList` carries it
@@ -2503,11 +2364,9 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         ...(optionalToolsPrompt ? [optionalToolsPrompt] : []),
         ...(projectPrompt ? [projectPrompt] : []),
         ...(memoryPrompt ? [memoryPrompt] : []),
-        ...(this.scratchDir ? [
-          `Your scratch directory for this session is \`${formatScratchDirForShell(this.commandShell, this.scratchDir)}\` (in Bash: ${shellScratchVariable(this.commandShell)}).`,
-        ] : []),
-        runtimeModelIdentityPrompt(this.provider.id, this.model.id),
-      ].join("\n\n"), this.modeState.instructions()),
+        scratchDirectoryPrompt(this.commandShell, this.scratchDir, this.promptBaseline),
+        runtimeModelIdentityPrompt(this.provider.id, this.model.id, this.promptBaseline),
+      ].filter(Boolean).join("\n\n"), this.modeState.instructions(this.promptBaseline)),
     };
     const composed = Object.values(this.composedSections).filter(Boolean).join("\n\n");
     this.composedSystemPrompt = composed;
@@ -2773,6 +2632,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       // prompt recomposes from the fresh content.
       ["customSystemPrompt", safeJson(this.customSystemPrompt ?? null) === safeJson(config.customSystemPrompt ?? null)],
       ["persona", safeJson(this.persona ?? null) === safeJson(config.persona ?? null)],
+      ["promptBaseline", samePromptBaseline(this.promptBaseline, config.promptBaseline)],
       ["projectMemory", (this.projectMemory ?? "") === (config.projectMemory?.trim() ?? "")],
       ["projectPath", (this.projectPath ?? "") === (config.remoteWorkspace?.path ?? config.projectPath?.trim() ?? "")],
       ["remoteWorkspace", safeJson(this.remoteWorkspace ?? null) === safeJson(config.remoteWorkspace ?? null)],
@@ -4282,11 +4142,9 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         `- ... ${entries.length - visibleEntries.length} more; search by exact name or capability`,
       );
     }
-    return [
-      "# On-demand tools",
-      `The following capabilities are available on demand. Call ${TOOL_SEARCH_NAME} with an exact tool name or a short capability description before using an on-demand tool that has not been activated. A visible schema is not activation; the tool_activation section, when present, records active names.`,
-      ...lines,
-    ].join("\n");
+    return promptBaselineText(this.promptBaseline, "optional-tools", {
+      toolSearchName: TOOL_SEARCH_NAME, toolEntries: lines.join("\n"),
+    });
   }
 
   private compactToolDescription(description: string): string {
@@ -4627,28 +4485,26 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     const tools = new Set(toolNames);
     const blocks: string[] = [];
     if (tools.has("Read") || tools.has("Grep") || tools.has("Glob")) {
-      blocks.push(
-        "Searching and reading: prefer Read, Grep, and Glob over shell text utilities. Read accepts only an existing regular text file, never a directory. If a file name is uncertain or a directory must be listed, use Glob when it is available; otherwise use a bounded available search or listing tool instead of guessing a file name or reading the directory. Scope every call — Grep takes a file-or-directory `path` plus `include`, `outputMode`, and `headLimit`; Glob takes a directory `path` and `limit`; Read takes `offset` and `limit` and always reports `totalLines`; use Grep to locate content in large files before reading a targeted range. Use `outputMode: \"filesWithMatches\"` or `\"count\"` when contents are not needed. Grep uses the system's `rg` when installed and an in-process searcher otherwise — call Grep rather than shelling out to `rg`. Your context is finite too: an unscoped search over the whole workspace costs the tokens you need to finish.",
-      );
+      blocks.push(promptBaselineText(this.promptBaseline, "child-search"));
     }
     if (tools.has("Edit") || tools.has("Write")) {
-      blocks.push(
-        `Editing: ${tools.has("Edit") ? `${preferredEditGuidance} ` : ""}${tools.has("Write") ? "Use Write for new files or intentional whole-file rewrites. " : ""}On failure, correct malformed arguments directly or Read once to refresh stale context; report the exact blocker instead of looping. Never write a file the task did not ask you to change; another agent may be working in the same tree.`,
-      );
+      const editingTools = [tools.has("Edit") && promptBaselineText(this.promptBaseline, "child-edit-tool"),
+        tools.has("Write") && promptBaselineText(this.promptBaseline, "child-write-tool")].filter(Boolean).join(" ");
+      blocks.push(promptBaselineText(this.promptBaseline, "child-edit", { editingTools: editingTools ? `${editingTools} ` : "" }));
     }
     if (tools.has("Bash")) {
-      blocks.push(commandShellGuidance(this.commandShell, this.scratchDir));
+      blocks.push(commandShellGuidance(this.commandShell, this.scratchDir, this.promptBaseline));
     }
     if (!scoped && this.scratchDir && (tools.has("Bash") || tools.has("Write"))) {
-      blocks.push(
-        `Write temporary and intermediate files into the session scratch directory \`${formatScratchDirForShell(this.commandShell, this.scratchDir)}\` (in Bash: ${shellScratchVariable(this.commandShell)}) using absolute paths, never into the workspace.`,
-      );
+      blocks.push(promptBaselineText(this.promptBaseline, "child-scratch", {
+        scratchPath: formatScratchDirForShell(this.commandShell, this.scratchDir)!, scratchVariable: shellScratchVariable(this.commandShell),
+      }));
     }
     if (tools.has(SKILL_TOOL_NAME)) {
-      const skillsPrompt = pluginSkillsPrompt(skills);
+      const skillsPrompt = pluginSkillsPrompt(skills, this.promptBaseline);
       if (skillsPrompt) blocks.push(skillsPrompt);
     }
-    const projectPrompt = projectInstructionsPrompt(instructions ?? undefined);
+    const projectPrompt = projectInstructionsPrompt(instructions ?? undefined, this.promptBaseline);
     if (projectPrompt) blocks.push(projectPrompt);
     return blocks;
   }
@@ -5262,6 +5118,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           const delegatePrompt = (instructions: ProjectInstructions | null | undefined) => composeSubagentSystemPrompt({
             definition,
             persona: childPersona,
+            promptBaseline: this.promptBaseline,
             guidance: this.subagentGuidance(declaredToolNames, instructions ?? null, writeScope !== undefined, skills),
             toolNames: declaredToolNames,
             writeScope,
@@ -5337,6 +5194,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               });
             },
             systemPrompt: delegatePrompt(this.projectInstructions),
+            promptBaseline: this.promptBaseline,
             tools: scopedTools,
             beforeToolCall: async (context) => {
               await this.preparePathToolCall(context, applyInstructions, builtinToolNames);
@@ -7401,7 +7259,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   /**
-   * Re-run the request that came back silent, once, with SILENT_TURN_NUDGE
+   * Re-run the request that came back silent, once, with the silent-recovery instruction
    * appended. The nudge goes on `agent.state.systemPrompt` rather than through
    * `prepareNextTurn`, because that hook only shapes turns inside a live run
    * and this run has already ended; `continue()` rebuilds its context from
@@ -7419,7 +7277,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     this.setAgentMessages(messages);
 
     const promptBefore = this.agentSystemPromptContent();
-    const promptWithNudge = `${promptBefore}\n\n${SILENT_TURN_NUDGE}`;
+    const promptWithNudge = [promptBefore, promptBaselineText(this.promptBaseline, "recovery-silent")].filter(Boolean).join("\n\n");
     this.setAgentSystemPrompt(promptWithNudge);
     this.silentTurnRerunInProgress = true;
     this.requestStartedAt = Date.now();
@@ -7516,7 +7374,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   /**
    * Continue once after an autonomous progress-only assistant message
    * (text, no toolCall). Mirrors `rerunSilentTurn` but keeps the visible
-   * text and only appends PROGRESS_TURN_NUDGE (#43).
+   * text and only appends the progress-recovery instruction (#43).
    */
   private async rerunProgressOnlyTurn(): Promise<void> {
     if (!this.pendingProgressTurnRerun) return;
@@ -7530,7 +7388,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     this.setAgentMessages(messages);
 
     const promptBefore = this.agentSystemPromptContent();
-    const promptWithNudge = `${promptBefore}\n\n${PROGRESS_TURN_NUDGE}`;
+    const promptWithNudge = [promptBefore, promptBaselineText(this.promptBaseline, "recovery-progress")].filter(Boolean).join("\n\n");
     this.setAgentSystemPrompt(promptWithNudge);
     this.progressTurnRerunInProgress = true;
     this.requestStartedAt = Date.now();
@@ -7872,7 +7730,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       this.contextFallbackReminderClaimed = true;
       // The first tier is pointless once the second has fired.
       this.contextReminderClaimed = true;
-      return contextFallbackReminder();
+      return contextBudgetPrompt(this.promptBaseline, "context-budget-fallback", remaining);
     }
     const threshold = Math.min(
       CONTEXT_REMINDER_MAX_TOKENS,
@@ -7883,7 +7741,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     );
     if (remaining > threshold || this.contextReminderClaimed) return undefined;
     this.contextReminderClaimed = true;
-    return contextBudgetReminder(remaining);
+    return contextBudgetPrompt(this.promptBaseline, "context-budget", remaining);
   }
 
   private async runCompaction(
@@ -10112,7 +9970,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       typeof input === "string" ? input : input.text,
       base,
     );
-    this.setAgentSystemPrompt(withPersonaPrefix(prompt ?? base, this.persona));
+    this.setAgentSystemPrompt(withPersonaPrefix(prompt ?? base, this.persona, this.promptBaseline));
   }
   /**
    * `before_provider_request` rides pi-ai's `onPayload`, `after_provider_response`

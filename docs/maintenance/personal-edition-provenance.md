@@ -15,6 +15,16 @@ Run details reader. Locally recorded upstream `21222d191` has no
 `session.listCallTrace` contract. The model adapters, tool execution and chat
 transcript are existing foundations, not new local capabilities.
 
+## Editable prompt baseline and request inspection
+
+On personal base `6818c0719`, the candidate replaces the single read-only
+opening with a shared runtime/editor catalog and adds an instruction view to
+the existing local request traces. Locally recorded upstream `c2662c9ed`
+already supplies the workflow, visibility and delegation prose (introduced by
+`c807dfe196`); these words are not a local addition. The persona precedence
+text originated in local `59a9c26b0`. The local increment is inspection and
+control over those templates, not authorship of all their contents.
+
 ## Session personas and pinned child inheritance
 
 Compared with locally recorded upstream `95df2e0f9`, the current candidate adds

@@ -45,6 +45,21 @@ describe("paused run closeout", () => {
     expect(state.closeoutExhausted()).toBe(true);
   });
 
+  it("lets the user suppress or edit the notices without removing the closeout limit", async () => {
+    const state = await runningGoal();
+    await state.beginTurn({ ...TURN, input: "An edited objective." }, missing);
+    expect(state.beginCloseout(TURN.runId)).toBe(true);
+    const instructions = state.instructions({ version: 1, overrides: {
+      "mode-input-edited": "", "mode-closeout": "Close within {{maxRequests}} requests.",
+    } });
+    expect(instructions).toContain("An edited objective.");
+    expect(instructions).toContain(`Close within ${MODE_CLOSEOUT_MAX_REQUESTS} requests.`);
+    expect(instructions).not.toContain("# Objective edited");
+    expect(instructions).not.toContain("# Run paused");
+    for (let i = 0; i < MODE_CLOSEOUT_MAX_REQUESTS; i++) state.noteModelRequest();
+    expect(state.closeoutExhausted()).toBe(true);
+  });
+
   it("applies only to the run this turn works on, and not after the turn", async () => {
     const state = await runningGoal();
     expect(state.beginCloseout("run-other")).toBe(false);
@@ -125,6 +140,7 @@ it("adds blocked reporting to an existing immutable Goal snapshot without changi
   const before = JSON.stringify(snapshot);
   const state = new RuntimeModeState("goal", snapshot);
   await state.beginTurn(TURN, missing);
+  expect(state.instructions()).toContain("Legacy Goal instructions: complete only after verification.");
   expect(state.instructions()).toContain("report.status: blocked");
   expect(state.instructions()).toContain("not successful completion");
   expect(state.instructions()).toContain(TURN.input);
