@@ -1,3 +1,4 @@
+import { callTrace } from "../call-trace.js";
 import { outputGuard } from "../output-guard.js";
 import { observerGuard } from "../observer-guard.js";
 import { subagentControls } from "./subagent-controls.js";
@@ -16,6 +17,7 @@ export const ko = {
   observerGuard: observerGuard.ko,
   toolObserver: en.toolObserver,
   performanceDiagnostics: en.performanceDiagnostics,
+  callTrace: callTrace.ko,
   generatedGallery: {
     title: "생성된 이미지",
     succeeded: "{{count}}개 생성 완료", succeeded_one: "{{count}}개 생성 완료", succeeded_other: "{{count}}개 생성 완료",

@@ -57,6 +57,13 @@ async function fixtureRuntime() {
   return { catalog, runtime };
 }
 
+test("trace defaults and validation do not expand partial settings writes", async () => {
+  const { runtime } = await fixtureRuntime();
+  assert.equal(runtime.normalizeSettings({}).callTrace.enabled, true);
+  assert.deepEqual(runtime.validateSettingsWrite({ callTrace: { quotaMiB: 3 } }), { callTrace: { quotaMiB: 3 } });
+  assert.throws(() => runtime.validateSettingsWrite({ callTrace: { rawNextTurn: "yes" } }));
+});
+
 for (const modelId of ["catalog-model", "unpublished-model"]) {
   test(`cached metadata keeps provider binding changes immediate for ${modelId}`, async () => {
     const { catalog, runtime } = await fixtureRuntime();

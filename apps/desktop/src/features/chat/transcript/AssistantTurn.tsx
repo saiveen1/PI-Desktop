@@ -24,7 +24,7 @@ import { reviewChangeFromMessage } from "../../../lib/workspace-review";
 import { cachedVisibleProcessSteps } from "../../../lib/transcript-activity-summary";
 import { ReviewChangeCard } from "../../../components/ReviewChangeCard";
 import { ToolRow } from "./ToolRow";
-import { sessionAllows } from "../../../lib/remote-session-safety";
+import { isRemoteSession, sessionAllows } from "../../../lib/remote-session-safety";
 import { useSlotSessionId } from "../../../plugins/renderer-slots/use-slots";
 import { useAppStore } from "../../../stores/app-store";
 import { IconBranch, IconPencil, IconReview } from "../../../components/icons";
@@ -279,6 +279,9 @@ export const AssistantTurn = memo(function AssistantTurn({
   const canEditMessages = sessionAllows(session ?? (paneSessionId.startsWith("remote:") ? { id: paneSessionId } : undefined), "canEditMessages");
   const summary = getAssistantTurnSummary(entry);
   const { actionMessage, metaMessage, latestUsageMessage, usage, responseDurationMs, responseOutputTokens } = summary;
+  const lastMessage = summary.messages.at(-1);
+  const diagnostics = metaMessage?.runDiagnostics ?? lastMessage?.runDiagnostics;
+  const turnId = diagnostics?.turnId ?? lastMessage?.turnId ?? metaMessage?.turnId ?? summary.tools.at(-1)?.turnId;
   const modelSource = metaMessage?.modelId ? metaMessage : latestUsageMessage;
   const modelId = modelSource?.modelId;
   const responseModelId = modelSource?.responseModelId;
@@ -443,9 +446,9 @@ export const AssistantTurn = memo(function AssistantTurn({
             responseOutputEstimated={summary.responseOutputEstimated}
           />
         ) : null}
-        {!isActive && metaMessage?.runDiagnostics ? (
-          <RunStatusIndicator key={metaMessage.runDiagnostics.turnId} diagnostics={metaMessage.runDiagnostics}
-            summary label={t("chat.runDetails.title")} />
+        {!isActive && (diagnostics || (paneSessionId && turnId)) ? (
+          <RunStatusIndicator diagnostics={diagnostics} summary label={t("chat.runDetails.title")}
+            trace={paneSessionId && turnId ? { sessionId: paneSessionId, turnId, remote: isRemoteSession(session ?? { id: paneSessionId }) } : undefined} />
         ) : null}
         {entry.parts.some((part) => (part.kind === "message" ? [part] : part.items).some(({ message }) =>
           message.excludeThinkingFromContext || (editedText !== undefined && message.id === answerId

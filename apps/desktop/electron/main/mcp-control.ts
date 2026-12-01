@@ -449,6 +449,8 @@ const CORE_TOOL_SPECS = [
 export const MCP_CONTROL_CATALOG_CHANNEL_KEYS = CONTROL_OPERATION_SPECS.map((entry) => entry.channelKey);
 
 export const MCP_CONTROL_BLOCKED_CHANNEL_KEYS = [
+  "sessionListCallTrace",
+  "sessionReadCallTrace",
   "secretsSet",
   "secretsDelete",
   "secretsHas",

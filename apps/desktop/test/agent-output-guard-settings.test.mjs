@@ -65,10 +65,11 @@ test("main settings IPC merges validated partial guard writes with stored siblin
     throw new Error(method);
   } };
   const handlers = new Map();
+  let proxyApplies = 0;
   module.exports.registerSettingsIpc({
     registrar: { handle: (channel, handler) => handlers.set(channel, handler) }, getHost: () => host, getSidecar: () => null,
     normalizeSettings: main.normalizeSettings, validateSettingsWrite: main.validateSettingsWrite,
-    applyNetworkProxyFromAppSettings: async () => {}, applyApplicationMenuSettings() {}, applyDeveloperMode() {},
+    applyNetworkProxyFromAppSettings: async () => { proxyApplies++; }, applyApplicationMenuSettings() {}, applyDeveloperMode() {},
   });
   const set = handlers.get(shared.IPC.invoke.settingsSet);
   const first = set({ agentOutputGuard: { earlyEndMode: "continue" } });
@@ -91,6 +92,10 @@ test("main settings IPC merges validated partial guard writes with stored siblin
   assert.equal(stored.agentOutputGuard.recoveryLimit, 1);
   await assert.rejects(set({ observerGuard: { thinkingLevel: "invented" } }), /observerGuard is invalid/);
   assert.equal(stored.observerGuard.thinkingLevel, "low");
+  const beforeTrace = proxyApplies;
+  await set({ callTrace: { quotaMiB: 16 } });
+  assert.deepEqual(stored.callTrace, { quotaMiB: 16 });
+  assert.equal(proxyApplies, beforeTrace, "local diagnostics must not reconfigure the network");
 });
 
 test("warnings require the matching settled response and remain distinct from truncation", () => {

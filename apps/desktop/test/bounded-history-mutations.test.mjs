@@ -104,6 +104,20 @@ for (const [channel, method, input] of [
     assert.deepEqual(h.events, [["lock"], ["fence"], ["strict-drain", "s"], ["rollback"], ["release"]]);
   });
 }
+test("trace directory and body reads require exact local targets and never rewrite history", async () => {
+  const h = ipcHarness();
+  const target = { sessionId: "s", turnId: "t" };
+  const body = { ...target, id: "event" };
+  for (const [channel, input] of [["sessionListCallTrace", target], ["sessionReadCallTrace", body]]) {
+    assert.ok(IPC_WHITELIST.has(IPC.invoke[channel]));
+    for (const patch of [{ sessionId: "remote:h:s" }, { sessionId: "native-pi:s" }, { turnId: "" }, { extra: true }]) {
+      await assert.rejects(h.invoke(channel, { ...input, ...patch }));
+    }
+    await h.invoke(channel, input);
+  }
+  await assert.rejects(h.invoke("sessionReadCallTrace", target));
+  assert.deepEqual(h.events, [["session.listCallTrace", target], ["session.readCallTrace", body]]);
+});
 test("turn context reads are data-only and saves fail closed on old-runtime disposal", async () => {
   const h = ipcHarness(false, { snapshot: { revision: "v1" } });
   const target = { sessionId: "s", anchorMessageId: "a2" };

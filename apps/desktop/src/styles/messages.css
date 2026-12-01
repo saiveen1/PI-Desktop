@@ -575,6 +575,38 @@
 .run-status-error { color: var(--ds-error); overflow-wrap: anywhere; }
 .run-status-error p { margin: 6px 0; white-space: pre-wrap; }
 
+.run-call-trace {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.run-call-trace-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.run-call-trace-entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  width: 100%;
+  height: auto;
+  padding: 4px 6px;
+  white-space: normal;
+  text-align: start;
+}
+.run-call-trace-entry > span { display: inline-flex; align-items: center; gap: 4px; }
+.run-call-trace-entry small { color: var(--ds-text-muted); }
+.run-call-trace-entry[aria-expanded="true"] svg { transform: rotate(90deg); }
+.run-call-trace-body {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .run-status-announcement {
   position: absolute;
   width: 1px;

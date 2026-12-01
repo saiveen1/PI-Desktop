@@ -32,6 +32,7 @@ Known pre-request awaits:
 
 | Call | Why it is awaited | Correct stub answer |
 | --- | --- | --- |
+| `session.callTracePolicy` | per-turn capture grant (missing, invalid or timed out means off) | `{ enabled: false, rawEvents: false, maxEntryKiB: 256, quotaMiB: 128 }` |
 | `tools.fileBatchCapabilities` | batch planner negotiation | `{ version: 1, supported: false }` |
 | `provider.delegationSnapshot` | session delegation policy refresh | `undefined` (an older Host; the launch policy stands) |
 | `session.appendMessage` | system transcript journal | `undefined` |

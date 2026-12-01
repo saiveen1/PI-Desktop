@@ -6,6 +6,7 @@ import { initReactI18next } from "react-i18next";
 import { catalogs } from "@pi-desktop/i18n";
 import { WorkingIndicator, RunActivityIndicator } from "../../src/features/chat/transcript/ActivityGroup";
 import { RunStatusIndicator } from "../../src/features/chat/transcript/RunStatusIndicator";
+import { probeCallTrace } from "./call-trace-controls";
 import "../../src/styles/tokens.css";
 import "../../src/styles/base.css";
 import "../../src/styles/ui-kit.css";
@@ -123,6 +124,6 @@ Object.assign(window, {
       "completed details must not pretend an active stage still exists");
     flushSync(() => root.unmount());
     check(!document.querySelector(".run-status-popover"), "unmount must remove portaled details");
-    return { passed: true, stableElapsed: true, hoverFocusClick: true, sessionIsolation: true };
+    return { passed: true, stableElapsed: true, hoverFocusClick: true, sessionIsolation: true, callTrace: await probeCallTrace(host) };
   },
 });

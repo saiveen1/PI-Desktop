@@ -1,5 +1,13 @@
 # 06. Settings Information Architecture
 
+### Local call traces
+
+Info includes a searchable call-trace card independent of Developer mode. Its
+switch controls future capture. The card explains that diagnostic bodies may
+contain private conversation content and exposes the per-entry limit, local
+body quota and one-shot event capture. Ordinary settings saves cannot rearm a
+consumed flag; opening the card reads the current Host settings.
+
 ### Conversation personas
 
 Instructions contains a separate persona-template editor before the global

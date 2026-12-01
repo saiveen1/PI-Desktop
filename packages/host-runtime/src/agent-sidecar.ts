@@ -70,6 +70,8 @@ const HOST_PROXY_ALLOWED = new Set([
   "todos.get",
   "session.appendMessage",
   "session.appendCompaction",
+  "session.callTracePolicy",
+  "session.appendCallTrace",
   "session.replaceMessages",
   "workspace.get",
   "plans.enter",
@@ -550,6 +552,10 @@ export class AgentSidecar {
           );
         }
         const params = (msg.params?.params ?? {}) as Record<string, unknown>;
+        if ((method === "session.callTracePolicy" || method === "session.appendCallTrace") &&
+            (typeof params.sessionId !== "string" || !this.projectInstructionRoots.has(params.sessionId))) {
+          throw Object.assign(new Error("Call trace requires a host-bound session"), { code: -32601 });
+        }
         if (method === "todos.get" && (typeof params.sessionId !== "string" || !this.projectInstructionRoots.has(params.sessionId))) {
           throw Object.assign(new Error("Checklist read requires a host-bound session"), { code: -32601 });
         }

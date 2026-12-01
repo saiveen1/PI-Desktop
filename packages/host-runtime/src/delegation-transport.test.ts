@@ -21,6 +21,20 @@ function fixture() {
   const rpc = <T = unknown>(method: string, params: Record<string, unknown> = {}) => sidecar.call<T>("probe", { method, params });
   return { sidecar, rpc, forwarded };
 }
+it("restricts trace collection to host-bound sessions and never proxies trace reads", async () => {
+  const { sidecar, rpc, forwarded } = fixture();
+  const target = { sessionId: "s", turnId: "t" };
+  await expect(rpc("session.callTracePolicy", target)).rejects.toMatchObject({ code: -32601 });
+  sidecar.setProjectInstructionRoot("s");
+  await rpc("session.callTracePolicy", target);
+  await rpc("session.appendCallTrace", target);
+  for (const method of ["session.listCallTrace", "session.readCallTrace"]) {
+    await expect(rpc(method, target)).rejects.toMatchObject({ code: -32601 });
+  }
+  sidecar.clearProjectInstructionRoot("s");
+  await expect(rpc("session.appendCallTrace", target)).rejects.toMatchObject({ code: -32601 });
+  expect(forwarded).toEqual(["session.callTracePolicy", "session.appendCallTrace"]);
+});
 const request = { sessionId: "s", requestId: "r", providerId: "p", modelId: "m", task: "Review" };
 it("uses the real NDJSON transport for additive metadata and exact selected identity", async () => {
   const { sidecar, rpc, forwarded } = fixture();

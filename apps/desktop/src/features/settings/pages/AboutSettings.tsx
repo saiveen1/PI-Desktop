@@ -10,6 +10,7 @@ import { useAppStore } from "../../../stores/app-store";
 import { Button } from "../../../components/ui";
 import { UpdatesRow } from "../agent-sections";
 import { DeveloperSection } from "../developer-sections";
+import { CallTraceSettingsSection } from "../CallTraceSettingsSection";
 import { SettingsCard, SettingsRow } from "../primitives";
 import { useStartupGuideRequest } from "../../startup/startup-guide-request";
 
@@ -68,6 +69,7 @@ export function AboutSettings({
           </Button>
         </SettingsRow>
       </SettingsCard>
+      <CallTraceSettingsSection />
 
       {settings && (
         <DeveloperSection settings={settings} saveSettings={saveSettings} />

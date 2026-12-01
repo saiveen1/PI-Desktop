@@ -257,7 +257,10 @@ This edition strengthens the existing framework rather than replacing it.
 - **Clearer execution outcomes.** Distinguish failed, denied, skipped, interrupted,
   and context-required tool results; retain phase/retry diagnostics and clear stale
   running indicators and retry badges. Also fix rename-input reselection and
-  collapsed approval controls interfering with the composer.
+  collapsed approval controls interfering with the composer. Run details can also
+  show a local record of model requests, responses and tool calls. Capture is on
+  by default; Settings controls capture, entry size, storage budget and optional
+  event capture for the next turn.
 - **Targeted Windows and file-reference fixes.** Resolve bare filenames under an
   explicitly stated Markdown directory and open Git Bash links (`/d/...`) on
   Windows, including the branch copy in an isolated worktree. Runner-child

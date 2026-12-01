@@ -1,3 +1,4 @@
+import { callTrace } from "../call-trace.js";
 import { outputGuard } from "../output-guard.js";
 import { observerGuard } from "../observer-guard.js";
 import { subagentControls } from "./subagent-controls.js";
@@ -16,6 +17,7 @@ export const ptBR = {
   observerGuard: observerGuard["pt-BR"],
   toolObserver: en.toolObserver,
   performanceDiagnostics: en.performanceDiagnostics,
+  callTrace: callTrace["pt-BR"],
   generatedGallery: {
     title: "Imagens geradas",
     succeeded: "{{count}} imagens geradas", succeeded_one: "{{count}} imagem gerada", succeeded_other: "{{count}} imagens geradas",

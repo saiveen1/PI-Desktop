@@ -167,6 +167,8 @@ function TranscriptBody({
   );
   const runStatus = useAppStore((state) => sessionId ? state.agentStatuses[sessionId] : undefined);
   const runDiagnostics = useMemo(() => latestRunDiagnostics(runStatus, messages), [runStatus, messages]);
+  const traceTurnId = runStatus?.currentTurnId;
+  const trace = sessionId && traceTurnId ? { sessionId, turnId: traceTurnId, remote: isRemoteSession(sessionSummary ?? { id: sessionId }) } : undefined;
   const compactions = useAppStore((state) =>
     sessionId ? state.sessionCompactions[sessionId] : undefined,
   );
@@ -521,10 +523,10 @@ function TranscriptBody({
           {runtimeStatusLane ? (
             <div className="transcript-runtime-status">
               {showRunActivity && specializedActivity ? (
-                <RunActivityIndicator activity={specializedActivity} diagnostics={runDiagnostics} />
+                <RunActivityIndicator activity={specializedActivity} diagnostics={runDiagnostics} trace={trace} />
               ) : null}
               {showPlanning ? <PlanningIndicator kind={planningKind} /> : null}
-              {showWorking ? <WorkingIndicator diagnostics={runDiagnostics} /> : null}
+              {showWorking ? <WorkingIndicator diagnostics={runDiagnostics} trace={trace} /> : null}
             </div>
           ) : null}
         </div>

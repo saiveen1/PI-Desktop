@@ -6,6 +6,7 @@ const localOnly = new Set<string>([
   IPC.invoke.sessionConfigurePersona,
   IPC.invoke.sessionTrash, IPC.invoke.sessionTrashRestore, IPC.invoke.sessionTrashDelete,
   IPC.invoke.sessionReplaceMessages, IPC.invoke.sessionSaveRevision,
+  IPC.invoke.sessionListCallTrace, IPC.invoke.sessionReadCallTrace,
   IPC.invoke.sessionGetTurnContext, IPC.invoke.sessionEditTurnContext,
   IPC.invoke.sessionEditAssistantReply, IPC.invoke.sessionDeleteMessage, IPC.invoke.sessionRetractPendingPrompt,
   IPC.invoke.sessionListRevisions, IPC.invoke.sessionActivateRevision,

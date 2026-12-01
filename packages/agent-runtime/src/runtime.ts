@@ -29,6 +29,7 @@ import { TOOL_ACTIVATION_SECTION, toolDeclarationPolicy, toolActivationSection, 
 import { orderSystemRows, SystemTranscriptJournal } from "./system-transcript-journal.js";
 import { planWorkspaceRequiredResult } from "./plan-workspace-error.js";
 import { accountModelStream } from "./request-usage.js";
+import { RuntimeCallTrace } from "./call-trace.js";
 import { modeToolDenial, retainModeToolDeclaration, withModeExecutionGuard } from "./mode-tool-access.js";
 import { restoreHostedSearchReplay } from "./hosted-search-replay.js";
 import { requestExtensionUi } from "./extensions/ui-request.js";
@@ -1920,6 +1921,7 @@ export class DesktopAgentRuntime {
    * rather than the whole turn. With parallel tool calls the last one wins,
    * which is the correct anchor: the request goes out once all have resolved. */
   private requestStartedAt?: number;
+  private readonly callTrace: RuntimeCallTrace;
   private streamStartedAt?: number;
   private agentActivity?: AgentActivity;
   /** Targets of the in-flight parent wait; live snapshots refresh this set. */
@@ -2139,6 +2141,7 @@ export class DesktopAgentRuntime {
     const models = createProviderModels(this.provider, model);
     this.models = models;
     const runtimeApiKey = providerRequestKey(this.provider);
+    this.callTrace = new RuntimeCallTrace(this.host, this.sessionId, () => [runtimeApiKey, this.provider.apiKey, ...Object.values(this.provider.headers ?? {})]);
 
     this.transcriptHistory = seed.history;
     this.delegationRecovery = new DelegationRecovery(this.transcriptHistory);
@@ -2209,15 +2212,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         this.providerRetryHeaders = undefined;
         this.providerRequestBytes = undefined;
         this.providerRequestMessages = context.messages?.length;
-        // Park what this request is expected to cost, so the usage report that
-        // settles it can be measured against it (`contextBudget` corrects the
-        // same shape).
-        // The target model travels with the estimate: hosted search only
-        // costs what this model's adapter will actually replay.
-        this.inFlightContextEstimate = estimateContextTokens(
-          context.messages ?? [],
-          m,
-        );
+        // The usage report must be calibrated against the context and target model of this request.
+        this.inFlightContextEstimate = estimateContextTokens(context.messages ?? [], m);
         // A new model request starts a new transport streak: the evidence that
         // justified a rebuild does not carry into the next request (issue #234).
         this.providerFetchFailure = undefined;
@@ -2291,11 +2287,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         const requestContext = requestTranscript(m, context);
         const attemptOptions: SimpleStreamOptions = {
           ...hookedOptions,
-          // Cap the output budget at the pi-desktop layer so the estimate
-          // holds for both adapter branches: `streamSimple` re-derives
-          // max_tokens, but the low-level `stream` path used by
-          // `thinkingLevel: "omit"` would otherwise send it untouched, and
-          // both consume an estimate that under-counts CJK text (issue B).
+          // The low-level omit-thinking path needs the same context-aware cap as streamSimple.
           maxTokens: clampOutputToContext(m, requestContext, hookedOptions.maxTokens),
         };
         const diagnostics = this.runDiagnostics;
@@ -2308,6 +2300,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           });
         }
         const usageTurnId = this.turnId;
+        const trace = this.callTrace.turn(usageTurnId);
         let diagnosticAttempt: number | undefined;
         const openAttempt = (retryOptions: SimpleStreamOptions, input = requestContext) => {
           const attempt = diagnosticAttempt;
@@ -2331,7 +2324,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               }), since => {
                 if (!this.disposed && !this.runCancelled && diagnostics === this.runDiagnostics)
                   this.setAgentActivity({ phase: "waiting-model", since, slow: true });
-              }), this.turnCorrections.settings));
+              }, trace?.attempt(m.api)), this.turnCorrections.settings));
         };
         const readPluginContext = this.readPluginModelContext;
         const retryStream = createProviderRetryStream(
@@ -6560,6 +6553,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         this.setAgentActivity({ phase: "starting", since: Date.now() });
         this.emit({ type: "agent_start" }, turnId);
         this.emit({ type: "turn_start" }, turnId);
+        await this.callTrace.begin(turnId);
+        controller.signal.throwIfAborted();
         const result = await start(controller.signal);
         started(result);
         await this.settleRecoveryAdmissions();
@@ -9606,6 +9601,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         break;
       }
       case "tool_execution_start": {
+        this.callTrace.turn(this.turnId)?.tool(event);
         const startedAt = Date.now();
         this.runDiagnostics?.startTool();
         this.clearAgentActivity();
@@ -9631,6 +9627,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         });
         break;
       case "tool_execution_end":
+        this.callTrace.turn(this.turnId)?.tool(event);
         // The agent issues the follow-up provider request as soon as the tool
         // results are in, so this is the anchor for the next providerWaitMs.
         {
@@ -9948,6 +9945,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     this.appendLiveEntry(internalId, internalMessage);
     this.setAgentActivity({ phase: "starting", since: Date.now() });
     this.setAgentMessages(this.liveSessionContext().messages);
+    await this.callTrace.begin(durableTurnId);
+    if (this.runCancelled || this.disposed) { this.terminateParentTurn(); this.finalizeCurrentAssistant("aborted"); return { turnId: durableTurnId }; }
     if (this.automaticCompactionNeeded()) {
       const compacted = await this.runCompaction(
         "threshold",
@@ -10119,7 +10118,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     try {
       // Publish turn ownership before the first await. Status polling and Stop
       // must include capability negotiation, not observe a falsely idle turn.
-      await this.batchPlanner.negotiate(Boolean(this.remoteWorkspace));
+      await Promise.all([this.batchPlanner.negotiate(Boolean(this.remoteWorkspace)), this.callTrace.begin(nextTurnId)]);
       if (this.runCancelled || this.disposed) throw turnAbortedError("Turn aborted during Host capability negotiation");
       // The run context decides this turn's policy level, CompleteStage and
       // the stage brief, so it is applied before the tools are rebuilt.
@@ -10456,6 +10455,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       throw error;
     }
     return result.finally(() => {
+      this.callTrace.end(turnId);
       finishDiagnosticMessage(this.turnCorrections, this.runDiagnostics, turnId, Date.now(), this.runDiagnosticMessage,
         message => this.emit({ type: "message_update", message }, turnId), this.runCancelled ? "stopped" : "other");
       if (this.activeTurnSettlements.get(turnId) === settlement) {

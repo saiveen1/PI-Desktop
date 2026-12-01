@@ -1,3 +1,4 @@
+import { callTrace } from "../call-trace.js";
 import { performanceDiagnostics } from "../performance-diagnostics.js";
 import { outputGuard } from "../output-guard.js";
 import { observerGuard } from "../observer-guard.js";
@@ -15,6 +16,7 @@ export const en = {
   outputGuard: outputGuard.en,
   observerGuard: observerGuard.en,
   performanceDiagnostics: performanceDiagnostics.en,
+  callTrace: callTrace.en,
   toolObserver,
   generatedGallery: {
     title: "Generated images",

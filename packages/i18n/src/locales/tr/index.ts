@@ -1,3 +1,4 @@
+import { callTrace } from "../call-trace.js";
 import { outputGuard } from "../output-guard.js";
 import { observerGuard } from "../observer-guard.js";
 import { subagentControls } from "./subagent-controls.js";
@@ -16,6 +17,7 @@ export const tr = {
   observerGuard: observerGuard.tr,
   toolObserver: en.toolObserver,
   performanceDiagnostics: en.performanceDiagnostics,
+  callTrace: callTrace.tr,
   generatedGallery: {
     title: "Oluşturulan görseller",
     succeeded: "{{count}} görsel oluşturuldu", succeeded_one: "{{count}} görsel oluşturuldu", succeeded_other: "{{count}} görsel oluşturuldu",

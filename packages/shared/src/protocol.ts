@@ -200,6 +200,8 @@ export const IPC = {
     sessionImportRun: "pi-desktop/session/importRun",
     modelConfigImportScan: "pi-desktop/modelConfig/importScan",
     modelConfigImportRun: "pi-desktop/modelConfig/importRun",
+    sessionListCallTrace: "pi-desktop/session/listCallTrace",
+    sessionReadCallTrace: "pi-desktop/session/readCallTrace",
     sessionGetTurnContext: "pi-desktop/session/getTurnContext",
     sessionEditTurnContext: "pi-desktop/session/editTurnContext",
     sessionEditAssistantReply: "pi-desktop/session/editAssistantReply",

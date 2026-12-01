@@ -116,6 +116,7 @@ export type AppSettings = {
   agentOutputGuard?: import("../agent-output-guard.js").AgentOutputGuardSettings;
   /** Independent Observer model; session.observerMode is the explicit opt-in. */
   observerGuard?: import("../observer-guard.js").ObserverGuardSettings;
+  callTrace?: Partial<import("../call-trace.js").CallTraceSettings>;
   /** Opt-in local background result delivery; absent means disabled. */
   backgroundJobContinuationEnabled?: boolean;
   /** Allow Agent mode to call TypeSafe Jev for explicit structured classifications. */

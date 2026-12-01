@@ -40,6 +40,20 @@ test("settings read-modify-write preserves disabled retry and unrelated preferen
   }
 });
 
+test("cached settings cannot rearm an already consumed capture", async t => {
+  const writes = [];
+  const old = globalThis.window;
+  globalThis.window = { piDesktop: { invoke: async (channel, payload) => {
+    assert.equal(channel, IPC.invoke.settingsSet);
+    writes.push(payload); return { ok: true };
+  } } };
+  t.after(() => { if (old === undefined) delete globalThis.window; else globalThis.window = old; });
+  await renderer.api.setSettings({ theme: "dark", callTrace: { enabled: true, rawNextTurn: true } });
+  await renderer.api.setCallTraceSettings({ quotaMiB: 8 });
+  await renderer.api.setCallTraceSettings({ rawNextTurn: true });
+  assert.deepEqual(writes, [{ theme: "dark" }, { callTrace: { quotaMiB: 8 } }, { callTrace: { rawNextTurn: true } }]);
+});
+
 test("invalid retry writes stay rejected at both boundaries", () => {
   for (const value of [undefined, null, "yes", 0, {}]) {
     const settings = { infiniteProviderRetry: value };

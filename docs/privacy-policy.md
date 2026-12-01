@@ -30,6 +30,13 @@ processing.
   encrypted secret store. The current host implementation uses AES-256-GCM
   encrypted files and a machine-local key.
 
+Local agent turns also retain bounded call traces by default. These may contain
+prompts, file excerpts, tool arguments and results, and model responses. Treat
+them as private conversation data: hiding recognized credential fields cannot
+make arbitrary text safe to share. Settings can disable future collection,
+adjust the entry/storage limits or arm event capture for one turn. Traces are
+not uploaded as telemetry or added to model context.
+
 ## 2. Information stored locally
 
 Depending on the features you use, PI-Desktop may store the following on your

@@ -1,4 +1,5 @@
 import { RunStatusIndicator } from "./RunStatusIndicator";
+import type { RunCallTraceTarget } from "./RunCallTrace";
 import { activityGroupStartsOpen } from "../../../lib/activity-group-folding";
 import { cachedVisibleActivityItems } from "../../../lib/transcript-activity-summary";
 import { reuseReferences } from "../../../lib/transcript-summary";
@@ -203,17 +204,19 @@ export const ActivityGroup = memo(function ActivityGroup({
 }, activityGroupPropsEqual);
 
 /** Keep the running turn visible when no more specific runtime phase is known. */
-export function WorkingIndicator({ startedAt, diagnostics }: {
+export function WorkingIndicator({ startedAt, diagnostics, trace }: {
   startedAt?: number;
   diagnostics?: AgentRunDiagnostics;
+  trace?: RunCallTraceTarget;
 } = {}) {
   const { t } = useTranslation();
-  return <RunStatusIndicator key={diagnostics?.turnId} diagnostics={diagnostics} startedAt={startedAt} label={t("chat.running")} />;
+  return <RunStatusIndicator key={diagnostics?.turnId} diagnostics={diagnostics} trace={trace} startedAt={startedAt} label={t("chat.running")} />;
 }
 
-export function RunActivityIndicator({ activity, diagnostics }: {
+export function RunActivityIndicator({ activity, diagnostics, trace }: {
   activity: AgentActivity;
   diagnostics?: AgentRunDiagnostics;
+  trace?: RunCallTraceTarget;
 }) {
   const { t } = useTranslation();
   const [now, setNow] = useState(Date.now);
@@ -221,7 +224,7 @@ export function RunActivityIndicator({ activity, diagnostics }: {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [activity.since]);
-  return <RunStatusIndicator key={diagnostics?.turnId} diagnostics={diagnostics} activity={activity}
+  return <RunStatusIndicator key={diagnostics?.turnId} diagnostics={diagnostics} activity={activity} trace={trace}
     startedAt={diagnostics?.startedAt} label={runActivityLabel(activity, t as Translate, now)} />;
 }
 

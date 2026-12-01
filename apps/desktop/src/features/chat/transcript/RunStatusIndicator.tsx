@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AgentActivity, type AgentRunDiagnostics } from "@pi-desktop/shared";
 import { Button } from "../../../components/ui";
 import { CopyButton } from "./shared";
+import { RunCallTrace, type RunCallTraceTarget } from "./RunCallTrace";
 import { placeContextInspector, type ContextInspectorPlacement } from "../../../lib/context-inspector-position";
-import { portalToBody } from "../../../lib/portal-visibility";
+import { PortalVisibilityContext, portalToBody } from "../../../lib/portal-visibility";
 import { runElapsedMs, runEventAgeMs } from "../../../lib/run-diagnostics";
 import { formatToolDuration } from "../../../lib/tool-display";
 
@@ -12,17 +13,21 @@ const RETRY_BADGE_MS = 10_000;
 
 /** One factual diagnostic snapshot, shared by live status and completed replies. */
 export function RunStatusIndicator({
-  diagnostics, activity, label, startedAt, summary = false,
+  diagnostics, activity, label, startedAt, summary = false, trace,
 }: {
   diagnostics?: AgentRunDiagnostics;
   activity?: AgentActivity;
   label: string;
   startedAt?: number;
   summary?: boolean;
+  trace?: RunCallTraceTarget;
 }) {
   const { t, i18n } = useTranslation();
   const [now, setNow] = useState(Date.now);
-  const [open, setOpen] = useState(false);
+  const visible = useContext(PortalVisibilityContext);
+  const identity = JSON.stringify([trace?.sessionId, trace?.turnId ?? diagnostics?.turnId, trace?.remote]);
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const open = visible && openFor === identity;
   const [pinned, setPinned] = useState(false);
   const [position, setPosition] = useState<ContextInspectorPlacement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -42,7 +47,7 @@ export function RunStatusIndicator({
     : diagnostics?.phase === "tool" ? "chat.runDetails.tools" : undefined;
   const visibleLabel = !summary && !activity && phaseKey ? t(phaseKey) : label;
   const retryError = activity?.phase === "retrying" ? activity.error : undefined;
-  const hasDetails = Boolean(diagnostics || retryError);
+  const hasDetails = Boolean(diagnostics || retryError || trace);
   const cancelClose = useCallback(() => {
     if (closeTimer.current !== undefined) clearTimeout(closeTimer.current);
     closeTimer.current = undefined;
@@ -50,11 +55,11 @@ export function RunStatusIndicator({
   const close = useCallback(() => {
     cancelClose();
     hovered.current = false;
-    setOpen(false);
+    setOpenFor(null);
     setPinned(false);
     setPosition(null);
   }, [cancelClose]);
-  const show = useCallback(() => { cancelClose(); setOpen(true); }, [cancelClose]);
+  const show = useCallback(() => { cancelClose(); setOpenFor(identity); }, [cancelClose, identity]);
   const scheduleClose = useCallback(() => {
     cancelClose();
     if (pinned || hovered.current || trigger.current?.contains(document.activeElement) || panel.current?.contains(document.activeElement)) return;
@@ -78,7 +83,8 @@ export function RunStatusIndicator({
     return () => clearTimeout(timer);
   }, [diagnostics?.lastRetry?.at]);
   useEffect(() => cancelClose, [cancelClose]);
-  useEffect(() => { close(); }, [diagnostics?.turnId, close]);
+  // Reset before the next interaction can open details for the new owner.
+  useLayoutEffect(() => { close(); }, [identity, visible, close]);
 
   const updatePosition = useCallback(() => {
     const anchor = trigger.current;
@@ -179,20 +185,21 @@ export function RunStatusIndicator({
         event.preventDefault();
         show();
         setPinned(true);
-        requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>("button")?.focus());
+        requestAnimationFrame(() => (panel.current?.querySelector<HTMLButtonElement>("button") ?? panel.current)?.focus());
       }}
       onClick={() => { if (pinned) close(); else { show(); setPinned(true); } }}>{contents}</Button> : contents}
     {!summary ? <span className="run-status-announcement" role="status" aria-live="polite">{visibleLabel}</span> : null}
     {open && hasDetails ? portalToBody(<div ref={panel} id={panelId} className={`run-status-popover${position ? " is-open" : ""}`}
-      role="dialog" aria-label={t("chat.runDetails.title")}
+      role="dialog" aria-label={t("chat.runDetails.title")} tabIndex={-1}
       style={position ? { top: position.top, left: position.left, maxWidth: position.maxWidth } : undefined}
       onPointerEnter={() => { hovered.current = true; cancelClose(); }}
       onPointerLeave={() => { hovered.current = false; scheduleClose(); }} onBlur={scheduleClose}>
       <strong>{t("chat.runDetails.title")}</strong>
-      <dl>{rows.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
-      <CopyButton text={JSON.stringify({ runDiagnostics: diagnostics, phase: activity?.phase }, null, 2)} label={t("chat.runDetails.copy")} />
+      {rows.length > 0 && <dl>{rows.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>}
+      {(diagnostics || retryError) && <CopyButton text={JSON.stringify({ runDiagnostics: diagnostics, phase: activity?.phase }, null, 2)} label={t("chat.runDetails.copy")} />}
       {retryError ? <div className="run-status-error"><strong>{t(`errors.${retryError.code}`, { defaultValue: t("chat.responseFailed") })}</strong><div>{retryError.code}{retryError.providerStatus ? ` · HTTP ${retryError.providerStatus}` : ""}{retryError.networkCode ? ` · ${retryError.networkCode}` : ""}</div><p>{retryError.message}</p></div> : null}
-      <p className="run-status-note">{t("chat.runDetails.evidenceNote")}</p>
+      {(diagnostics || retryError) && <p className="run-status-note">{t("chat.runDetails.evidenceNote")}</p>}
+      {trace && <RunCallTrace key={identity} {...trace} />}
     </div>) : null}
   </div>;
 }

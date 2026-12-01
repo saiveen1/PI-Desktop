@@ -81,6 +81,10 @@ export function registerSettingsIpc({
     const sidecar = getSidecar();
     if (!host) throw new Error("host unavailable");
     const incoming = validateSettingsWrite(settings);
+    if (incoming && Object.hasOwn(incoming, "callTrace") && Object.keys(incoming).length === 1) {
+      // Trace policy is read at admission; there is no proxy, sidecar or OS state to reconfigure.
+      return host.call<{ ok: true }>("settings.set", incoming);
+    }
     const currentSettings = await host.call<AppSettings>("settings.get");
     const guardPatch = incoming && typeof incoming === "object" && !Array.isArray(incoming)
       ? (incoming as Partial<AppSettings>).agentOutputGuard : undefined;

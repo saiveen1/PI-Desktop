@@ -386,6 +386,11 @@ Assistant rows may also carry `meta.runDiagnostics`, projected as optional
 `UiMessage.runDiagnostics`: the runtime's turn-scoped timing, request/attempt and
 retry counters, recent event/text timestamps, context estimate and stable latest
 failure code/status. It contains no prompt, answer, thinking or provider payload.
+Bounded local call traces are a separate Host-owned diagnostic store, not part
+of this metadata or model history. Their index is addressed by session and
+turn; individual bodies can be truncated, unavailable or evicted without
+changing a chat message. Historical turns are never reconstructed. See the
+[decision](../../adr/local-call-traces.md) and [RPC contract](06-host-rpc-protocol.md).
 The final snapshot freezes elapsed time across reload. The existing metadata
 container round-trips it without a schema migration; legacy and plugin-imported
 rows may omit it and render without invented diagnostics. Stored message ISO
@@ -889,6 +894,11 @@ CREATE TABLE models (
 Refresh (spec 13 §6/§9) upserts `discovered` rows and **never overwrites
 `source='user'`** rows. Recent-model MRU stays in `kv(cache)` — it is a
 bounded display list, not relational data.
+
+Personal schema v38 adds call-trace turn grants, entry metadata and referenced
+body chunks. The 37-to-38 migration does not copy existing transcript content.
+The configurable quota counts retained unique body bytes, not the SQLite file's
+physical size, metadata, journal or migration backups.
 
 Personal schema v37 adds nullable `models.reported_context_window` for a limit
 explicitly reported by the endpoint. The 36-to-37 upgrade preserves a verified

@@ -1,5 +1,6 @@
 mod background_continuations;
 mod background_jobs;
+mod call_trace;
 mod computer_rpc;
 mod config_sync_rpc;
 mod delegation_history_rpc;
@@ -19,6 +20,7 @@ mod scheduled_tools;
 mod session_display;
 mod session_personas_rpc;
 mod session_trash_rpc;
+mod settings_store;
 mod todos;
 mod window_corner_rpc;
 mod window_owner;
@@ -2102,6 +2104,10 @@ async fn handle_request(
     }
 
     match method {
+        "session.callTracePolicy"
+        | "session.appendCallTrace"
+        | "session.listCallTrace"
+        | "session.readCallTrace" => call_trace::handle(state, method, params).await,
         method if method.starts_with("delegation.") => {
             delegation_history_rpc::handle(state, method, params).await
         }
@@ -2650,27 +2656,14 @@ async fn handle_request(
                     .set_setting("app", &settings)
                     .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
             }
+            if let Some(object) = settings.as_object_mut() {
+                object.insert("callTrace".into(), call_trace::get_settings(st.db.conn())?);
+            }
             Ok(settings)
         }
         "settings.set" => {
-            validate_settings_value(&params)?;
             let mut st = state.lock().await;
-            let stored = st
-                .db
-                .get_setting("app")
-                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
-            let incoming_shell = params.get("defaultCommandShell").and_then(Value::as_str);
-            let current_effective_shell = effective_command_shell_id(stored.as_ref());
-            if incoming_shell.is_some_and(|shell| current_effective_shell.as_deref() != Some(shell))
-            {
-                gate_default_command_shell_setting(&st)?;
-            }
-            let mut settings = normalize_settings_value(merge_settings_value(stored, params));
-            prune_unresolvable_image_bindings(&st.db, &mut settings)
-                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
-            st.db
-                .set_setting("app", &settings)
-                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
+            let settings = settings_store::persist(&st, params)?;
             if settings
                 .get("backgroundJobContinuationEnabled")
                 .and_then(Value::as_bool)

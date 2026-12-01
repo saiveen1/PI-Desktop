@@ -4,6 +4,8 @@ import {
   resolveAgentOutputGuardSettings,
   isObserverGuardSettings,
   resolveObserverGuardSettings,
+  isCallTraceSettingsPatch,
+  resolveCallTraceSettings,
   SESSION_THINKING_LEVELS,
   defaultCommandShellForPlatform,
   isCommandShellId,
@@ -194,6 +196,7 @@ export function createProviderCatalogRuntime({
           .autoContinueUnfinishedTodos !== false,
       agentOutputGuard: resolveAgentOutputGuardSettings((value as { agentOutputGuard?: unknown }).agentOutputGuard),
       observerGuard: resolveObserverGuardSettings((value as { observerGuard?: unknown }).observerGuard),
+      callTrace: resolveCallTraceSettings((value as { callTrace?: unknown }).callTrace),
       scheduledTasksEnabled: (value as T & { scheduledTasksEnabled?: unknown })
         .scheduledTasksEnabled !== false,
       jevEnabled: (value as T & { jevEnabled?: unknown }).jevEnabled === true,
@@ -250,6 +253,9 @@ export function createProviderCatalogRuntime({
     if (Object.prototype.hasOwnProperty.call(value, "agentOutputGuard") &&
         !isAgentOutputGuardSettings((value as { agentOutputGuard?: unknown }).agentOutputGuard)) {
       throw Object.assign(new Error("agentOutputGuard is invalid"), { errorCode: ErrorCodes.INVALID_PARAMS });
+    }
+    if (Object.hasOwn(value, "callTrace") && !isCallTraceSettingsPatch((value as { callTrace?: unknown }).callTrace)) {
+      throw Object.assign(new Error("callTrace is invalid"), { errorCode: ErrorCodes.INVALID_PARAMS });
     }
     if (Object.prototype.hasOwnProperty.call(value, "observerGuard") &&
         !isObserverGuardSettings((value as { observerGuard?: unknown }).observerGuard)) {

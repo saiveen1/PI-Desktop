@@ -20,6 +20,19 @@ Host verifies canonical message/turn ownership and meaningful reply activity;
 a refused retract leaves history intact. Repeating an already completed deletion
 or retraction does not delete another prompt. No history array is required.
 
+### Local call traces
+
+For local call traces, `session.callTracePolicy({ sessionId, turnId })` admits
+collection for a turn and claims any armed one-shot event capture. The sidecar
+may append bounded entries with `session.appendCallTrace`, not read history.
+`session.listCallTrace({ sessionId, turnId }) -> { entries }` returns metadata
+only. `session.readCallTrace({ sessionId, turnId, id }) -> { body, state }`
+returns the selected body or an explicit absence. These reads are exposed by
+the matching local desktop session IPC channels, not plugin or remote APIs.
+`settings.set` accepts a partial `callTrace` patch: `enabled`, `rawNextTurn`,
+`maxEntryKiB` (1–1024) and `quotaMiB` (1–4096). Defaults are true, false, 256
+and 128 respectively. Changing one setting preserves the others.
+
 ### Whole-turn model-context overlays
 
 `session.getTurnContext({ sessionId, anchorMessageId, view? }) -> { snapshot }` reads

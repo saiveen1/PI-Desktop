@@ -1,3 +1,4 @@
+import { callTrace } from "../call-trace.js";
 import { performanceDiagnostics } from "../performance-diagnostics.js";
 import { outputGuard } from "../output-guard.js";
 import { observerGuard } from "../observer-guard.js";
@@ -17,6 +18,7 @@ export const zhTW = {
   outputGuard: outputGuard["zh-TW"],
   observerGuard: observerGuard["zh-TW"],
   performanceDiagnostics: performanceDiagnostics["zh-TW"],
+  callTrace: callTrace["zh-TW"],
   toolObserver,
   generatedGallery: {
     title: "生成的圖片",

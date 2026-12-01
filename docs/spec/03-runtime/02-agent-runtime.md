@@ -274,6 +274,17 @@ and persisted with the assistant row; legacy rows omit them. Stale attempts and
 delegated runs must not overwrite the main turn. This metadata does not change
 retry budgets, watchdogs, cancellation, or model-report policy, and adds no
 dedicated timing log stream (ADR 0212).
+Local call traces are distinct from the summary above. Capture is scoped to
+an admitted turn; request attempts, streamed output, terminal responses and
+tool calls/results retain separate identities. Capture never changes retry or
+model-context semantics. Unsupported transports must distinguish adapter-level
+observations from wire evidence. The [Host trace contract](06-host-rpc-protocol.md)
+owns storage and the one-shot event-capture decision. Current coverage is the
+main runtime model loop and its tool execution events, not separate child,
+compaction or one-shot provider loops. Decoded provider frames are not network
+packets. Incremental string fragments that cannot be redacted independently are
+omitted from event capture; the bounded assembled text is recorded separately.
+
 The event clock observes the raw provider stream before the local idle watchdog;
 synthetic timeout/abort errors never masquerade as a recent model update. The
 terminal full `message_update` refreshes the last settled assistant row before

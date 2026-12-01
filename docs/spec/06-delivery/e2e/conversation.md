@@ -1,5 +1,18 @@
 # E2E Scenarios: Conversation and Sessions
 
+## E2E-local-call-traces
+
+1. Start an isolated local turn with the default settings. Send a synthetic
+   prompt to a fixture provider. Verify a request and response are indexed under
+   the durable turn, not attached to its message history. Opening run details
+   loads only the directory; expanding an entry reads just that body.
+2. Arm event capture for the next turn. A later ordinary turn must not inherit
+   that flag, even when saving an unrelated setting. Disable collection without
+   restarting the session; the next turn succeeds without new diagnostic bodies.
+3. Reopen an earlier turn after a Host restart. Check truncation/eviction labels,
+   refusal of foreign targets, and that no credential or binary attachment is
+   exposed in the captured fixture. Old turns without traces stay empty.
+
 ## E2E-session-personas
 
 Scope: ordinary local Desktop sessions; [contract](../../03-runtime/session-personas.md).

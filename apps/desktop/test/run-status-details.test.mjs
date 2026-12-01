@@ -10,7 +10,7 @@ import { repositoryRoot, resolveElectronBinary } from "../../../scripts/e2e/boot
 const root = repositoryRoot();
 const { build } = createRequire(join(root, "packages/agent-runtime/package.json"))("esbuild");
 
-test("runtime details survive recovery, disclose by pointer/keyboard and isolate turns", {
+test("run details and local call traces disclose lazily, isolate turns, and honor Settings", {
   timeout: 30000,
   skip: process.platform === "linux" && !process.env.DISPLAY ? "Isolated component fixture requires a display" : false,
 }, async () => {
@@ -63,6 +63,6 @@ app.whenReady().then(async () => {
     assert.equal(code, 0, output.slice(-10000));
     const line = output.split(/\r?\n/).find(value => value.startsWith("RUN_STATUS_PROBE "));
     assert.ok(line, output.slice(-10000));
-    assert.deepEqual(JSON.parse(line.slice("RUN_STATUS_PROBE ".length)), { passed:true, stableElapsed:true, hoverFocusClick:true, sessionIsolation:true });
+    assert.deepEqual(JSON.parse(line.slice("RUN_STATUS_PROBE ".length)), { passed:true, stableElapsed:true, hoverFocusClick:true, sessionIsolation:true, callTrace:true });
   } finally { await rm(temp, { recursive:true, force:true }); }
 });

@@ -145,6 +145,11 @@ stub must include it. `runtime.test.ts` already does. Do not "fix" this by
 raising a timeout or by swallowing the policy refresh: a Host failure there is
 supposed to fail the turn.
 
+Fixtures for runtime turn admission should also answer `session.callTracePolicy`.
+An explicit disabled policy avoids collecting trace bodies in unrelated tests.
+Unlike delegation-policy refresh, unavailable trace policy means no collection;
+it must never reject or replay the model request.
+
 ## Conventions introduced 2026-11-05 (use these for new tests)
 
 - **Link fixtures**: use `apps/desktop/test/helpers/link-fixture.mjs`

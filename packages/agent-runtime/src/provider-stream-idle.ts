@@ -9,6 +9,7 @@ import {
 import { isProviderStreamIdleTimeoutMinutes, PROVIDER_STREAM_IDLE_TIMEOUT_MINUTES_DEFAULT } from "@pi-desktop/shared";
 import { adapterAcceptsCustomFetch } from "./provider-binding.js";
 import { markProviderIdleTimeout, type ProviderIdleDetails } from "./provider-stream-idle-error.js";
+import type { CallTraceAttempt } from "./call-trace-attempt.js";
 
 export const STREAM_SLOW_NOTICE_MS = 180_000;
 export const STREAM_IDLE_TIMEOUT_DEFAULT_MS = PROVIDER_STREAM_IDLE_TIMEOUT_MINUTES_DEFAULT * 60_000;
@@ -45,6 +46,7 @@ export function withProviderStreamIdleTimeout(
   idleTimeoutMs: number,
   createStream: (options: SimpleStreamOptions) => AssistantMessageEventStream,
   onSlow?: (since: number) => void,
+  trace?: CallTraceAttempt,
 ): AssistantMessageEventStream {
   const outer = createAssistantMessageEventStream();
   const abort = new AbortController();
@@ -64,6 +66,7 @@ export function withProviderStreamIdleTimeout(
     active = false;
     cleanup();
     // Publish local provenance before aborting the adapter's pending read.
+    trace?.event({ type: "error", reason: message.stopReason === "aborted" ? "aborted" : "error", error: message });
     outer.push({ type: "error", reason: message.stopReason === "aborted" ? "aborted" : "error", error: message });
     outer.end(message);
     abort.abort();
@@ -125,9 +128,10 @@ export function withProviderStreamIdleTimeout(
     try {
       if (options.signal?.aborted) onAbort();
       if (!active) return;
-      const inner = createStream(timedOptions);
+      const inner = createStream(trace?.options(timedOptions) ?? timedOptions);
       for await (const event of inner) {
         if (!active) return;
+        trace?.event(event);
         if ("partial" in event) partial = event.partial;
         if (event.type !== "error" && event.type !== "done") {
           details.lastModelEventAt = Date.now();
@@ -143,10 +147,15 @@ export function withProviderStreamIdleTimeout(
         }
         outer.push(event);
       }
-      if (active) outer.end(await inner.result());
+      if (active) {
+        const message = await inner.result();
+        trace?.finish(message);
+        outer.end(message);
+      }
     } catch (error) {
       if (!active) return;
       const message = failureMessage(model, error, partial, options.signal?.aborted === true);
+      trace?.finish(message);
       outer.push({ type: "error", reason: message.stopReason === "aborted" ? "aborted" : "error", error: message });
       outer.end(message);
     } finally {

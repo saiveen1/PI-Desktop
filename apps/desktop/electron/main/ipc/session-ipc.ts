@@ -681,6 +681,22 @@ export function registerSessionIpc({
       );
     },
   );
+  for (const [channel, method, keys] of [
+    [IPC.invoke.sessionListCallTrace, "session.listCallTrace", ["sessionId", "turnId"]],
+    [IPC.invoke.sessionReadCallTrace, "session.readCallTrace", ["sessionId", "turnId", "id"]],
+  ] as const) {
+    handle(channel, async (input: unknown) => {
+      if (!host) throw new Error("host unavailable");
+      if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== keys.length ||
+          !keys.every(k => Object.hasOwn(input, k) && typeof Reflect.get(input, k) === "string" && Reflect.get(input, k).trim())) {
+        throw Object.assign(new Error("Invalid call trace target"), { errorCode: ErrorCodes.INVALID_ARGUMENT });
+      }
+      const id = Reflect.get(input, "sessionId") as string;
+      rejectNativeMutation(id, "call traces");
+      if (id.startsWith("remote:")) throw Object.assign(new Error("Remote call traces are unavailable"), { errorCode: ErrorCodes.CAPABILITY_UNAVAILABLE });
+      return host.call(method, input);
+    });
+  }
   const turnContextTarget = (input: import("@pi-desktop/shared").GetTurnContextRequest, writing = false) => {
     if (!input || typeof input.sessionId !== "string" || !input.sessionId.trim() ||
         typeof input.anchorMessageId !== "string" || !input.anchorMessageId.trim()) {

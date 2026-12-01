@@ -993,8 +993,12 @@ export const api = {
     invoke<void>(IPC.invoke.storageClearCache, input),
   removeStorageBackup: (input: { language: string }) =>
     invoke<void>(IPC.invoke.storageRemoveBackup, input),
-  setSettings: (settings: AppSettings) =>
+  // Legacy settings forms save whole snapshots. Never replay a cached one-shot
+  // flag; only the dedicated trace control may change the Host-owned policy.
+  setSettings: ({ callTrace: _trace, ...settings }: AppSettings) =>
     invoke(IPC.invoke.settingsSet, validateSettingsWrite(settings)),
+  setCallTraceSettings: (callTrace: Partial<import("@pi-desktop/shared").CallTraceSettings>) =>
+    invoke(IPC.invoke.settingsSet, { callTrace }),
   /** Store the Jev key in Host secure storage; it is never returned to renderer state. */
   setJevApiKey: (value: string) =>
     invoke<void>(IPC.invoke.secretsSet, { secretRef: JEV_API_KEY_SECRET_REF, value }),
@@ -1290,6 +1294,10 @@ export const api = {
     ),
   replaceSessionMessages: (sessionId: string, messages: UiMessage[]) =>
     invoke(IPC.invoke.sessionReplaceMessages, { sessionId, messages }),
+  listCallTrace: (input: import("@pi-desktop/shared").CallTraceTarget) =>
+    invoke<{ entries: import("@pi-desktop/shared").CallTraceEntry[] }>(IPC.invoke.sessionListCallTrace, input),
+  readCallTrace: (input: import("@pi-desktop/shared").CallTraceTarget & { id: string }) =>
+    invoke<import("@pi-desktop/shared").CallTraceReadResult>(IPC.invoke.sessionReadCallTrace, input),
   getTurnContext: (input: import("@pi-desktop/shared").GetTurnContextRequest) =>
     invoke<{ snapshot: import("@pi-desktop/shared").TurnContextSnapshot }>(IPC.invoke.sessionGetTurnContext, input),
   editTurnContext: (input: import("@pi-desktop/shared").EditTurnContextRequest) =>
