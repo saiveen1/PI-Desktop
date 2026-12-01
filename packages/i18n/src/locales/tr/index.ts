@@ -436,7 +436,7 @@ export const tr = {
     sessionMissing: "Bu oturum artık mevcut değil",
   },
   chat: {
-    taskGroups: { active: "Devam ediyor", attention: "İlgilenilmesi gerekiyor", completed: "Tamamlandı", back: "Tüm görevler", brief: "Görev açıklaması" },
+    taskGroups: { active: "Devam ediyor", attention: "İlgilenilmesi gerekiyor", completed: "İletilen raporlar", back: "Tüm görevler", brief: "Görev açıklaması" },
     delegationDiagnostics,
     promptRetractionFailed: "Taslak güvenli biçimde geri yüklenemedi. Konuşmanız korundu.",
     tableActions: "Tablo işlemleri",
@@ -797,7 +797,7 @@ export const tr = {
     subagentCreating: "Alt ajan başlatılıyor…",
     subagentStatus: {
       running: "Çalışıyor",
-      completed: "Tamamlandı",
+      completed: "Rapor iletildi",
       timed_out: "Zaman aşımı",
       aborted: "Durduruldu",
       stopped: "İstek üzerine durduruldu",

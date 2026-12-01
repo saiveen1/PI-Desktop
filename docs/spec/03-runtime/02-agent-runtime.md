@@ -1628,6 +1628,17 @@ Execution requires an agent-level mode or stage:
   A quote does not grant permission. A new task may set `scope.write` to a list
   of workspace paths. Omission preserves existing access, an empty list denies
   all writes, and opaque tools are withheld when their writes cannot be checked.
+  Before the first parent request, the model-facing role catalog projects the
+  tools for a nonempty write scope through the launch selector; an empty scope
+  further removes Edit and Write. No discovery round trip or required-tools
+  declaration is needed. In scoped runs the child owns permitted file work;
+  the parent owns mandatory shell preflight and command validation. A successful
+  standalone foreground `git status --short` observed in the same local parent
+  turn/workspace can supply a historical receipt without filenames. Never carry
+  this receipt into a distinct child worktree or treat it as current cleanliness.
+  Settled results distinguish the parent's verification handoff from the child
+  report. Neither this handoff nor the report certifies parent tests, executes
+  commands, changes authorization, or rewrites the saved child report.
 - `TaskSend(delegationId, instruction)` queues a correction for the same running
   child in this conversation. `TaskList` and `TaskWait` distinguish queued,
   delivered at a child boundary, and undelivered at cancellation or settlement.

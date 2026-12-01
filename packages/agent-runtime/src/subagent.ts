@@ -1,3 +1,4 @@
+import { scopedWorkGuidance } from "./delegation-work-ownership.js";
 import { personaSystemPrompt } from "./persona-prompt.js";
 import { withToolImageCapability } from "./tool-image-context.js";
 import { SubagentConversation } from "./subagent-conversation.js";
@@ -267,6 +268,7 @@ export function composeSubagentSystemPrompt(options: {
   guidance?: string[];
   /** Spawn-time tool names after inherit resolution. */
   toolNames?: readonly string[];
+  preflight?: string;
   /** Frozen write boundary of this delegation, when the parent passed one. */
   writeScope?: readonly string[];
 }): string {
@@ -291,7 +293,9 @@ export function composeSubagentSystemPrompt(options: {
     "Your final message is the report the main agent receives when you finish. Make it self-contained: what you did, what you found with exact paths and line numbers, and anything you could not finish.",
     "Keep the report tight. Report findings, not narration, and never pad it with a summary of your own process.",
     "The runtime also provides TaskReport to save progress without granting workspace writes. Use it to record evidence and next steps when useful. Progress summaries are optional; state and final text are saved automatically.",
-    "If you discover in the first few turns that you lack a tool essential to the task (e.g. no Bash when shell commands are needed), stop immediately with a one-sentence report naming the missing capability. Do not attempt workarounds or pad the report with unrelated reading.",
+    scope !== undefined ? scopedWorkGuidance(Boolean(scope.length && resolved?.some(name => name === "Write" || name === "Edit")))
+      : "If you discover in the first few turns that you lack a tool essential to the task (e.g. no Bash when shell commands are needed), stop immediately with a one-sentence report naming the missing capability. Do not attempt workarounds or pad the report with unrelated reading.",
+    ...(scope !== undefined && options.preflight ? [options.preflight] : []),
   ].join("\n");
   return [personaSystemPrompt(options.persona), framing, definition.prompt, ...(options.guidance ?? [])]
     .filter((block): block is string => typeof block === "string" && block.trim().length > 0)

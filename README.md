@@ -111,6 +111,9 @@ This edition strengthens the existing framework rather than replacing it.
   and approval overrides. New tasks must name a model and explain its fit in a
   custom pool or when the inherited pool offers multiple models. A Task can also request more or less reasoning effort than
   its parent unless the role fixes the level. Failure handling remains within authorized models.
+  When a write scope excludes shell access, the role catalog shows scoped tools
+  before dispatch. The child handles the file work; the parent owns Git
+  preflight and command verification. A returned report is not test evidence.
 - **Session and global task indexes.** Open the current session's subagents from
   the topbar, or review cross-project history with recorded models, completion
   times, output tokens and explicitly labeled run/request throughput. Missing

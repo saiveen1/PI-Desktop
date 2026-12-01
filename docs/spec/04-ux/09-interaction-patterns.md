@@ -1884,7 +1884,7 @@ Project drag/drop follows these patterns:
   overflow behavior. A second activation is not a close toggle. Tasks never open
   tabs automatically; settled tasks' tabs remain until explicitly closed.
 - **All tasks** in the detail header goes back to that session's task index,
-  grouped as Active / Needs attention / Completed with counts. Choosing a task
+  grouped as Active / Needs attention / Reports returned with counts. Choosing a task
   returns to its detail through existing session-scoped tabs, not a new panel
   routing model. The selected title favors task description over role/name.
   Effective model/thinking text is passive; existing authorized Stop, Stop all,

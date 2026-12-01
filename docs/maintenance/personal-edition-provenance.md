@@ -161,6 +161,12 @@ still defines `MAX_RESUMABLE_CHAINS_PER_AGENT = 2`. This edition makes that
 per-role cap configurable through Scheduling; it does not originate the
 underlying transcript-backed resume mechanism.
 
+Upstream `21222d191` already restricts tools by write scope but instructs a
+child missing a required shell to stop. This edition projects scoped tools in
+the parent catalog, assigns shell-dependent steps to the parent, and delivers
+a verification handoff separately from the original report. See the scoped
+editing user path in `packages/agent-runtime/src/delegation-runtime.test.ts`.
+
 ## Local harness and delegation increments
 
 Compared with locally recorded upstream `047c4eab1`, the personal runtime adds

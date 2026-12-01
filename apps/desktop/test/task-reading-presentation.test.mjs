@@ -105,12 +105,21 @@ test("shared child reading keeps user input visible between assistant responses 
   assert.match(waiting, /class="message-row user" data-message-id="input"/);
 });
 
-test("new task labels are present in every shipped locale", () => {
+test("task group labels and the report-return status are localized in every shipped locale", () => {
   for (const [locale, catalog] of Object.entries(catalogs)) {
     for (const key of ["active", "attention", "completed", "back", "brief"]) {
       assert.equal(typeof catalog.chat.taskGroups[key], "string", `${locale}: ${key}`);
     }
+    for (const [label, english] of [
+      [catalog.chat.taskGroups.completed, catalogs.en.chat.taskGroups.completed],
+      [catalog.chat.subagentStatus.completed, catalogs.en.chat.subagentStatus.completed],
+    ]) {
+      assert.ok(label.trim(), locale);
+      if (locale !== "en") assert.notEqual(label, english, locale);
+    }
   }
+  assert.equal(catalogs["zh-CN"].chat.subagentStatus.completed, "报告已返回");
+  assert.equal(catalogs["zh-CN"].chat.taskGroups.completed, "报告已返回");
 });
 
 test("production task list and thinking render the compact defaults", async (t) => {
@@ -126,7 +135,11 @@ test("production task list and thinking render the compact defaults", async (t) 
   assert.ok(inline.indexOf("Task b") < inline.indexOf("Task c"), "inline tasks preserve event order");
   assert.match(html, /Task a/);
   assert.match(html, /Needs attention/);
+  assert.match(html, /<section class="subagent-task-group" aria-label="Reports returned">/);
+  assert.match(html, /data-outcome="completed"/);
+  assert.match(html, /class="subagent-task-status" role="status">Report returned</);
   assert.match(html, /data-outcome="failed"/);
+  assert.match(html, /class="subagent-task-status" role="status">Failed</);
   assert.match(html, /test-model/);
   assert.match(html, /Effort: high/);
   assert.doesNotMatch(html, /topology|coordinator|processingSteps/);
@@ -162,4 +175,39 @@ test("task details do not retain a running status after their parent settles", a
   assert.doesNotMatch(stopped, /aria-label="Stop Task a"/);
   Object.assign(initial, { runningSessions: { "session-1": true } });
   assert.match(ssr.render(createElement(SubagentTranscriptTab, { delegationId: "a" })), /aria-label="Stop Task a"/);
+});
+
+test("task detail reports the child run outcome without judging the report or requiring writes", async (t) => {
+  const ssr = await slotSsr(t);
+  const { SubagentTranscriptTab } = await ssr.load("/src/components/workpanel/SubagentTranscriptTab.tsx");
+  const { useAppStore } = await ssr.load("/src/stores/app-store.ts");
+  const initial = useAppStore.getInitialState();
+  const previous = { ...initial };
+  t.after(() => Object.assign(initial, previous));
+
+  const completed = task("read-only", "completed").message;
+  const read = {
+    ...completed, id: "child-read", toolName: "Read", toolCallId: "child-read",
+    parentToolCallId: completed.toolCallId, toolArgs: { path: "README.md" }, toolResult: undefined,
+  };
+  const report = {
+    id: "child-report", role: "assistant", status: "complete", createdAt: completed.createdAt,
+    parentToolCallId: completed.toolCallId, content: "Blocked by a missing dependency; no files were changed.",
+  };
+  const failed = task("broken", "failed").message;
+  failed.toolResult.details.error = { code: "PROVIDER_FAILED", message: "Provider request failed." };
+  Object.assign(initial, {
+    activeSessionId: "session-1", messages: [completed, read, report, failed], runningSessions: { "session-1": false },
+  });
+
+  const detail = ssr.render(createElement(SubagentTranscriptTab, { delegationId: "read-only" }));
+  assert.match(detail, /class="subagent-task-status" role="status">Report returned</);
+  assert.match(detail, /class="tool-activity-label">Report returned</);
+  assert.match(detail, /Blocked by a missing dependency; no files were changed\./);
+  assert.doesNotMatch(detail, /role="alert"/);
+
+  const failure = ssr.render(createElement(SubagentTranscriptTab, { delegationId: "broken" }));
+  assert.match(failure, /class="subagent-task-status" role="status">Failed</);
+  assert.match(failure, /role="alert">Provider request failed\.<\/p>/);
+  assert.doesNotMatch(failure, /Report returned/);
 });

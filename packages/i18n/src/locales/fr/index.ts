@@ -427,7 +427,7 @@ export const fr = {
     sessionMissing: "Cette session n'existe plus",
   },
   "chat": {
-    "taskGroups": { "active": "En cours", "attention": "À vérifier", "completed": "Terminées", "back": "Toutes les tâches", "brief": "Description de la tâche" },
+    "taskGroups": { "active": "En cours", "attention": "À vérifier", "completed": "Rapports transmis", "back": "Toutes les tâches", "brief": "Description de la tâche" },
     delegationDiagnostics,
     fileLineReferenceLimit: "Vous pouvez ajouter jusqu’à {{count}} références à des lignes de fichier par message.",
     promptRetractionFailed: "Impossible de restaurer le brouillon en toute sécurité. La conversation a été conservée.",
@@ -788,7 +788,7 @@ export const fr = {
     "subagentCreating": "Démarrage du sous-agent…",
     "subagentStatus": {
       "running": "En cours d'exécution",
-      "completed": "Terminé",
+      "completed": "Rapport transmis",
       "timed_out": "Délai dépassé",
       "aborted": "Arrêté",
       "stopped": "Arrêté par demande",

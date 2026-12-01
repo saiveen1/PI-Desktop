@@ -426,7 +426,7 @@ export const ptBR = {
     sessionMissing: "Essa sessão não existe mais"
   },
   chat: {
-    taskGroups: { active: "Em andamento", attention: "Requer atenção", completed: "Concluídas", back: "Todas as tarefas", brief: "Descrição da tarefa" },
+    taskGroups: { active: "Em andamento", attention: "Requer atenção", completed: "Relatórios entregues", back: "Todas as tarefas", brief: "Descrição da tarefa" },
     delegationDiagnostics,
     promptRetractionFailed: "Não foi possível restaurar o rascunho com segurança. A conversa foi preservada.",
     tableActions: "Ações da tabela",
@@ -787,7 +787,7 @@ export const ptBR = {
     subagentCreating: "Iniciando subagente…",
     subagentStatus: {
       running: "Em execução",
-      completed: "Concluído",
+      completed: "Relatório entregue",
       timed_out: "Tempo limite esgotado",
       aborted: "Interrompido",
       stopped: "Interrompido por solicitação",

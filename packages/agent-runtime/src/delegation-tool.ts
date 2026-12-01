@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { SCOPED_TASK_GUIDANCE } from "./delegation-work-ownership.js";
 import { THINKING_LEVELS, DELEGATION_CONTEXT_WINDOW_MAX, describeDelegationRunPolicy, resolveDelegationLimits, resolveDelegationRunPolicy, subagentToolsLabel, type DelegationSettings, type SubagentDefinition } from "@pi-desktop/shared";
 
 /** Stable tool metadata is supplied on every request, including after compaction. */
@@ -9,11 +10,13 @@ export function subagentTaskDeclaration(options: {
   optInGuidance: string;
   settings?: DelegationSettings;
   selectionMode?: "task-fit";
+  scopedTools?: (definition: SubagentDefinition) => readonly string[];
 }) {
   const { definitions, settings } = options;
   const { maxConcurrent, maxResumableChainsPerAgent } = resolveDelegationLimits(settings?.limits);
   const catalog = definitions.map((definition) => {
-    return `- ${definition.name} (tools: ${subagentToolsLabel(definition)}): ${definition.description}`;
+    const scoped = options.scopedTools?.(definition);
+    return `- ${definition.name} (tools: ${subagentToolsLabel(definition)}): ${definition.description}${scoped ? ` [scoped tools: ${scoped.join(", ") || "none"}]` : ""}`;
   }).join("\n");
   return {
     name: "Task",
@@ -29,7 +32,7 @@ export function subagentTaskDeclaration(options: {
         ? "This conversation uses a custom pool. For every new task, match the model description to the task, then supply model and a concise modelReason. Priority is only a tie-breaker or fallback. Resume preserves its recorded binding subject to the current pool."
         : "With multiple available models, every new Task must supply model and a concise modelReason. Omit model to retain configured role/session defaults when at most one candidate is available.",
       "The delegate cannot see this conversation. For an explicitly named expert, use that exact role and copy its contiguous user-authored request verbatim into userRequest (required for @expert). Keep your own paths, assumptions and reporting instructions in task. Never invent a quote or substitute another role.",
-      "Use scope.write on a new task to narrow writes to workspace paths; [] forbids all writes. Tools that cannot enforce the scope are withheld. A resume keeps the original scope. Use TaskSend to correct a running delegate or TaskWait to read its report.",
+      SCOPED_TASK_GUIDANCE,
       "To run delegates concurrently, emit several Task calls in one assistant message. A message that mixes Task with any other tool runs one call at a time. You may keep working or talk to the user while they run; the runtime delivers their reports when they finish. Call TaskStop only to cancel.",
       `To continue the same work, use TaskList's resumable entries to match the agent and objective, then pass its delegationId as \`resume\`. At most ${maxResumableChainsPerAgent} settled ${maxResumableChainsPerAgent === 1 ? "chain" : "chains"} per agent can be retained; an old Task result is not proof of current resumability. Omit \`model\` when resuming; repeating the exact retained provider/model key is tolerated but never changes selection or authorization.`,
       "Stopped, aborted, interrupted and budget-exhausted delegates may be explicitly resumed while retained. Read the previous report before deciding to continue. If the intended chain is unavailable, use its findings rather than starting a replacement or repeating completed work.",

@@ -53,6 +53,7 @@ function SubagentAssistantContent({ entry, active, outcome }: { entry: Assistant
       visibleSteps={cachedVisibleProcessSteps(summary.process, !showThinking, active)}
       isActive={active} failed={summary.hasError || outcome === "failed" || outcome === "timed_out" || outcome === "denied"}
       stopped={outcome === "stopped" || outcome === "aborted"}
+      reportReturned={outcome === "completed"}
     >
       {segments.map(segment => segment.kind === "run"
         ? <div className="turn-run-row" data-run-row="true" key={`run-${segment.key}`}>

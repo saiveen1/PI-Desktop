@@ -427,7 +427,7 @@ export const es = {
     sessionMissing: "Esa sesión ya no existe",
   },
   "chat": {
-    "taskGroups": { "active": "En curso", "attention": "Requiere atención", "completed": "Completadas", "back": "Todas las tareas", "brief": "Descripción de la tarea" },
+    "taskGroups": { "active": "En curso", "attention": "Requiere atención", "completed": "Informes entregados", "back": "Todas las tareas", "brief": "Descripción de la tarea" },
     delegationDiagnostics,
     fileLineReferenceLimit: "Puedes añadir hasta {{count}} referencias a líneas de archivo por mensaje.",
     promptRetractionFailed: "No se pudo restaurar el borrador de forma segura. Se ha conservado la conversación.",
@@ -788,7 +788,7 @@ export const es = {
     "subagentCreating": "Iniciando subagente…",
     "subagentStatus": {
       "running": "En ejecución",
-      "completed": "Completado",
+      "completed": "Informe entregado",
       "timed_out": "Tiempo de espera agotado",
       "aborted": "Detenido",
       "stopped": "Detenido por solicitud",

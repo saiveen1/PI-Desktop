@@ -57,12 +57,14 @@ import { mkdirSync } from "node:fs";
 import {
   settledDelegationMessage,
   taskMessageSnapshot,
+  formatDelegationResults,
 } from "./delegation-message.js";
 import { composeDelegateBrief, delegationUserPrompt, literalDelegationUserPrompt, readDelegationUserPrompt, validateUserRequest, type DelegationUserPrompt } from "./delegation-brief.js";
 import { DelegationInbox, MAX_DELEGATE_INSTRUCTION_CHARS, type QueuedInstruction } from "./delegation-instructions.js";
 import { approveRoleModelChange } from "./delegation-model-approval.js";
 import { canResumeDelegation, delegationModelSelection, delegationPolicyHash, matchesDelegationModel, scopedWriteMetadata, selectDelegationTools, thinkingForDelegationModel, type DelegationModelSelection, type DelegationPolicy } from "./delegation-policy.js";
 import { parseWriteScope, sameWriteScope } from "./delegation-scope.js";
+import { ParentGitObservation, verificationHandoff } from "./delegation-work-ownership.js";
 import {
   Agent,
   runToolCall,
@@ -611,11 +613,6 @@ const DELEGATION_DEFAULT_MODEL_GUIDANCE =
  */
 const TASKWAIT_DEFAULT_TIMEOUT_SECONDS = 600;
 const TASKWAIT_MAX_TIMEOUT_SECONDS = 900;
-/**
- * A `TaskWait` result is the parent's context; like a delegate's report, it
- * must not become the context problem delegation exists to avoid.
- */
-const MAX_TASKWAIT_RESULT_CHARS = 50_000;
 
 export type DelegationStatus =
   | "running"
@@ -810,38 +807,6 @@ function formatDelegationHeartbeat(record: DelegationRecord): string {
 const DELEGATION_RESUME_PROMPT =
   "The following subagents have finished. Integrate their reports and continue the user's original task. Call TaskStop only if you have decided a still-running delegate should not continue.";
 
-/** Join delegation results into one bounded text block for the model. */
-function formatDelegationResults(
-  results: Array<{ delegationId: string; agent: string; status: string; report: string }>,
-  note?: string,
-): { text: string; includedDelegationIds: Set<string> } {
-  const parts: string[] = [];
-  const includedDelegationIds = new Set<string>();
-  let total = 0;
-  let omitted = 0;
-  for (const result of results) {
-    const resumeHint = result.status === "failed"
-      ? `\nIf this delegation did not finish the work, retry it with Task(resume: "${result.delegationId}"). If resume is rejected because no history is available, start a new delegation.`
-      : "";
-    const block = `## ${result.agent} (${result.delegationId}) — ${result.status}\n${result.report}${resumeHint}`;
-    if (total + block.length > MAX_TASKWAIT_RESULT_CHARS) {
-      omitted += 1;
-      continue;
-    }
-    parts.push(block);
-    includedDelegationIds.add(result.delegationId);
-    total += block.length + 2;
-  }
-  if (omitted > 0) {
-    parts.push(
-      `[${omitted} more result${omitted === 1 ? "" : "s"} omitted to protect this context; call TaskWait with their delegationIds to re-read one.]`,
-    );
-  }
-  return {
-    text: [note, ...parts].filter((part) => part?.trim()).join("\n\n"),
-    includedDelegationIds,
-  };
-}
 const COMPACTION_FALLBACK_MAX_SUMMARY_CHARS = 12_000;
 /**
  * Room held back from a fallback's tail for the recovery notice the checkpoint
@@ -1891,6 +1856,7 @@ export class DesktopAgentRuntime {
   private delegations = new Map<string, DelegationRecord>();
   /** Resumable chains rebuilt from the transcript and updated as Task settles. */
   private readonly delegationChains = new DelegationChainRegistry();
+  private readonly parentGit = new ParentGitObservation();
   private readonly preparingDelegateWorktrees = new Set<string>();
   private delegationPrompt?: () => Promise<DelegationUserPrompt | undefined>;
   /** Transcript rows used to rebuild a resumed delegate's context (ADR 0279):
@@ -3720,6 +3686,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               )
           : undefined;
         const isBash = toolName === "Bash";
+        const shellEpoch = this.turnEpoch, shellRoot = this.workspaceRoot ?? this.projectPath;
         const timeoutMs = isBash ? commandTimeoutMs(params) : undefined;
         let progress = "";
         let progressDirty = false;
@@ -3963,6 +3930,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         }
         if (executionFailed) throw executionError;
         if (!result) throw new Error("tool execution returned no result");
+        if (isBash && !delegate && !this.remoteWorkspace && shellEpoch === this.turnEpoch) this.parentGit.observe(shellEpoch, shellRoot, params, result);
         const recordParams = isRecord(params) ? params : undefined;
         const fileLineRead = this.fileLineReadCalls.get(toolCallId);
         if (fileLineRead && (result.denied || result.errorCode === "PERMISSION_DENIED")) fileLineRead.blocked = true;
@@ -4363,6 +4331,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       catalog.set(tool.name, catalogTool);
     }
     this.toolCatalog = catalog;
+    this.delegationCatalogKey = undefined;
     this.deferredToolNames = new Set(
       [...this.toolCatalog.keys()].filter(
         (name) => !this.isCoreTool(name) && name !== TOOL_SEARCH_NAME,
@@ -4734,6 +4703,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     if (tool) {
       const declaration = subagentTaskDeclaration({
         definitions: this.subagents, hasOverrides: this.availableSubagentModelKeys().length > 0,
+        scopedTools: role => this.selectRoleTools(role, ["."]).tools.map(tool => tool.name),
         defaultGuidance: DELEGATION_DEFAULT_MODEL_GUIDANCE, optInGuidance: DELEGATION_MODEL_OPT_IN_GUIDANCE,
         settings: policy.settings, selectionMode: policy.selectionMode,
       });
@@ -5034,6 +5004,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       const runPolicy = details?.runPolicy ?? checkpoint?.runPolicy;
       const terminal = parseSubagentTerminalDiagnostics(details?.terminal) ?? checkpoint?.terminal;
       return [{ delegationId, agent: chain.agentName,
+        ...verificationHandoff(chain.policy?.writeScope, savedStatus === "running" ? "interrupted" : savedStatus),
         ...(isDelegationRunPolicySnapshot(runPolicy) ? { runPolicy } : {}),
         ...(terminal ? { terminal } : {}),
         status: savedStatus === "running" ? "interrupted" : savedStatus,
@@ -5078,13 +5049,13 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     });
   }
 
-  /**
-   * `Task`: delegate one bounded piece of work to a subagent (ADR 0062).
-   *
-   * The catalog of definitions rides in this tool's description rather than in
-   * the system prompt, because the two change together: a project adding an
-   * agent file changes the tool, and nothing else about the prompt.
-   */
+  private selectRoleTools(role: SubagentDefinition, writeScope?: readonly string[]) {
+    return selectDelegationTools({
+      names: resolveSubagentToolNames(role, [...this.toolCatalog.keys()], resolveSubagentSkills(role, this.pluginSkills).map(s => s.id)).filter(name => this.isToolAllowedInMode(name)),
+      catalog: this.toolCatalog, builtins: this.builtinTools, writeScope, scopedWritesSupported: !this.remoteWorkspace,
+    });
+  }
+
   private buildSubagentTool(): AgentTool {
     const names = this.subagents.map((definition) => definition.name);
     return {
@@ -5196,10 +5167,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         const writeScope = resume ? prior?.writeScope : parsedScope.kind === "scoped" ? parsedScope.entries : undefined;
         const scoped = writeScope !== undefined || !!definition.catalogMode || !!definition.modeOwner;
         const roleHash = delegationPolicyHash(definition);
-        const selectTools = () => selectDelegationTools({
-          names: resolveSubagentToolNames(definition, [...this.toolCatalog.keys()], skills.map(skill => skill.id)).filter(name => this.isToolAllowedInMode(name)),
-          catalog: this.toolCatalog, builtins: this.builtinTools, writeScope, scopedWritesSupported: !this.remoteWorkspace,
-        });
+        const selectTools = () => this.selectRoleTools(definition, writeScope);
         const { tools, withheld } = selectTools();
         const declaredToolNames = tools.map(tool => tool.name);
         const policy: DelegationPolicy = {
@@ -5460,6 +5428,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
             guidance: this.subagentGuidance(declaredToolNames, instructions ?? null, writeScope !== undefined, skills),
             toolNames: declaredToolNames,
             writeScope,
+            preflight: writeScope && !this.remoteWorkspace ? this.parentGit.describe(launchEpoch, this.workspaceRoot ?? this.projectPath, Boolean(worktreeKey)) : undefined,
           });
           const applyInstructions = (instructions: ProjectInstructions | undefined) => {
             subagentRun.setSystemPrompt(delegatePrompt(instructions));
@@ -6095,6 +6064,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       );
       if (settled.length === 0) return;
       const results = settled.map((record) => ({
+        ...verificationHandoff(record.policy?.writeScope, record.status, record.observation),
         delegationId: record.delegationId,
         agent: record.agentName,
         status: record.status,
@@ -6265,6 +6235,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         // delegates keep their shot: a timeout or early `any` convergence has
         // not consumed it.
         const results = [...restored, ...targets.map((record) => ({
+          ...verificationHandoff(record.policy?.writeScope, record.status, record.observation),
           delegationId: record.delegationId,
           agent: record.agentName,
           status: record.status,

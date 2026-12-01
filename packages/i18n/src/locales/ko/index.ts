@@ -436,7 +436,7 @@ export const ko = {
     sessionMissing: "해당 세션이 더 이상 존재하지 않습니다",
   },
   chat: {
-    taskGroups: { active: "진행 중", attention: "확인 필요", completed: "완료", back: "모든 작업", brief: "작업 설명" },
+    taskGroups: { active: "진행 중", attention: "확인 필요", completed: "보고서 전달됨", back: "모든 작업", brief: "작업 설명" },
     delegationDiagnostics,
     promptRetractionFailed: "초안을 안전하게 복원하지 못했습니다. 대화 내용은 보존되었습니다.",
     tableActions: "표 작업",
@@ -797,7 +797,7 @@ export const ko = {
     subagentCreating: "하위 에이전트 생성 중…",
     subagentStatus: {
       running: "실행 중",
-      completed: "완료",
+      completed: "보고서 전달됨",
       timed_out: "시간 초과",
       aborted: "중지됨",
       stopped: "요청으로 중지됨",

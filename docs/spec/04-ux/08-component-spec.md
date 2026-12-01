@@ -3052,7 +3052,8 @@ runtime, attribution, permission, or lifecycle contracts. See
 
 `SubagentTaskList` keeps chronological compact task activity in the main
 conversation. In the side-panel index it renders **Active**, **Needs attention**,
-and **Completed** sections with counts; empty sections are omitted. The latest
+and **Reports returned** sections with counts; empty sections are omitted. This
+label describes child settlement, not verification of the parent task. The latest
 snapshot determines its section: running/creating is active, `completed` is
 completed, and other outcomes need attention. Only Task starts create entries;
 lifecycle rows never create tasks or inflate these counts.

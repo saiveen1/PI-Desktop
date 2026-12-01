@@ -164,6 +164,38 @@ describe("Task delegation on the real child loop", () => {
     ]);
   });
 
+  it.each(["wait", "automatic"])("hands scoped editing and shell verification to their owners on the first dispatch (%s)", async delivery => {
+    let parentTurns = 0;
+    const commands: string[] = [];
+    const f = await modelServer((req, res) => {
+      if (req.model === "parent") {
+        const step = ++parentTurns;
+        const call = step === 1 ? { name: "Bash", args: { command: "git status --short" } }
+          : step === 2 ? { name: "Task", args: { agent: "fixer", scope: { write: ["src"] }, task: "Implement the fix and run tests." } }
+          : step === 3 && delivery === "wait" ? { name: "TaskWait", args: {} }
+          : step === 4 && JSON.stringify(req.messages).includes("Parent verification handoff") ? { name: "Bash", args: { command: "fixture-test" } } : undefined;
+        return reply(res, req.model, call ? "" : "Done.", call ? [call] : []);
+      }
+      return req.messages.some(m => m.role === "tool") ? reply(res, req.model, "Edited src/a.")
+        : reply(res, req.model, "", [{ name: "Write", args: { path: "src/a", content: "x" } }]);
+    });
+    const { runtime, events } = session(f.provider("parent"), (method, params) => {
+      if (method !== "tools.execute") return undefined;
+      const input = params as { toolName: string; args: { command?: string } };
+      commands.push(input.args.command ?? input.toolName);
+      return { ok: true, content: { exitCode: 0, stdout: "", stderr: "" } };
+    }, { subagents: [{ ...worker, model: { providerId: "fixture", modelId: "child" } }], subagentProviders: { "fixture/child": f.provider("child") } });
+    await runtime.prompt("Fix and verify.");
+    const declaration = JSON.stringify(f.requests[0].tools?.find(t => t.function.name === "Task"));
+    expect(declaration).toContain("scoped tools: Read, Write");
+    const child = f.requests.find(r => r.model === "child")!;
+    expect(child.tools?.map(t => t.function.name)).toEqual(["Read", "Write", "TaskReport"]);
+    expect(JSON.stringify(child.messages)).toContain("Parent observed git status --short");
+    expect(JSON.stringify(child.messages)).toContain("The parent owns shell preflight and command verification");
+    expect(commands).toEqual(["git status --short", "Write", "fixture-test"]);
+    expect(events.filter(e => e.event.type === "tool_start" && e.event.toolName === "Task")).toHaveLength(1);
+  });
+
   it("intersects role tools with scoped-safe tools and sends writeScope only on Host Write/Edit", async () => {
     const calls: unknown[] = [];
     const f = await modelServer((req, res) => {

@@ -5100,6 +5100,17 @@ renderer's durable transcript reads. No real model or provider is contacted.
   `session-delegations-ui.test.mjs` uses the production detail/hook in an isolated
   browser fixture for truthful controls, prepared clicks and read retry.
 
+## E2E-CHAT-scoped-edit-verification-handoff
+
+Use a loopback provider and a controlled Host. Inspect the first parent Task
+declaration for the actual scoped tools, run one parent Git preflight, then
+dispatch one scoped fixer with a brief including edits and tests. Inspect its
+first request for the applicable historical receipt and the assigned work. Its
+write must go through the scoped Host; its tools must exclude Bash. Converge
+with TaskWait, verify in the parent, and assert one dispatch, one write, no
+resume and one verification command. Cold recovery must preserve the original
+report. A returned report is not evidence that verification passed.
+
 ## E2E-CHAT-subagent-resume-retention-and-rejections
 
 - **Setup:** Use an isolated session and controlled Host/runtime fixtures. Create

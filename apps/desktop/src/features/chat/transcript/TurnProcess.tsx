@@ -62,6 +62,7 @@ export function TurnProcess({
   failed,
   partial = false,
   stopped,
+  reportReturned,
   activity,
   children,
 }: {
@@ -77,6 +78,8 @@ export function TurnProcess({
   partial?: boolean;
   /** A delegation can settle as stopped without a final assistant row. */
   stopped?: boolean;
+  /** A settled child run returned a report, not a verified deliverable. */
+  reportReturned?: boolean;
   /** Live runtime stage, when the runtime reports one. */
   activity?: AgentActivity;
   children: ReactNode;
@@ -133,7 +136,10 @@ export function TurnProcess({
     if (phase.kind === "failed") return t("chat.processFailed");
     if (phase.kind === "stopped") return t("chat.processStopped");
     if (phase.kind === "unsettled") return t("chat.processUnsettled");
-    if (phase.kind === "completed") return t(partial ? "chat.processUnsettled" : "chat.processCompleted");
+    if (phase.kind === "completed") {
+      if (partial) return t("chat.processUnsettled");
+      return t(reportReturned ? "chat.subagentStatus.completed" : "chat.processCompleted");
+    }
     if (activity?.phase === "waiting-model" && activity.slow) return t("errors.PROVIDER_STREAM_SLOW");
     // Live: only stages with their own settled wording get their own label. The
     // rest describe an instant at the start of a request, and naming them would

@@ -1668,7 +1668,7 @@ they conflict with the personal task-list and child-input contract above.
   delegate while the parent turn remains live. 4) Switch sessions and return,
   then reload history after the turn finishes. 5) Repeat with failed and stopped
   delegates, and with a delegate finishing before its Task result arrives.
-- **Expected**: The settled task immediately leaves Active for Completed or
+- **Expected**: The settled task immediately leaves Active for Reports returned or
   Needs attention with its actual outcome in text. Identity color stays stable,
   not green. Sibling/counts and open detail update independently. A stale running
   TaskList snapshot cannot undo settlement. Reload preserves terminal outcome
