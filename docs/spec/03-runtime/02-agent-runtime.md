@@ -848,7 +848,11 @@ the renderer continues to show every original user, assistant, and tool row.
 
 Responses text explicitly marked `commentary` is progress, not a subagent
 report, one-shot result, or final answer. Signed transcript rows retain the
-provider's original text for replay. Unmarked text is treated as before.
+provider's original text for replay. If full replay metadata exceeds 64 KiB,
+retain block lengths and original Responses text phase signatures when they fit
+that same byte cap. Omit opaque signatures rather than erasing progress or
+presenting it as an answer. If even the boundaries exceed the cap, retain the
+existing answer-only fallback. Unmarked text is treated as before.
 
 When restoring a checkpoint, tool-call reconstruction respects its
 `throughMessageId` boundary. A surviving tool row must not attach its call to

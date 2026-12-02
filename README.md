@@ -248,7 +248,9 @@ This edition strengthens the existing framework rather than replacing it.
 - **Responses stream content preservation.** The local compatibility repair
   keeps streamed answers and thinking when the final text is blank or contains
   only invisible placeholders. Visible corrections and explicit refusals still
-  take precedence. Placeholder-only thinking does not create an empty disclosure.
+  take precedence. A large reasoning signature no longer makes tool-call progress
+  disappear when the response finishes. Placeholder-only thinking does not
+  create an empty disclosure.
   An exact orphan DSML suffix keeps the streamed text and its diagnostic.
   In chat, recognizable trailing
   markup folds into **Protocol details**; tool cards report actual execution.

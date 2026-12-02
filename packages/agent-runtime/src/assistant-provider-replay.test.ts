@@ -84,6 +84,11 @@ describe("assistant provider replay", () => {
     ).toBeDefined();
   });
 
+  it("applies the same byte ceiling to commentary boundaries without truncating item IDs", () => {
+    const signature = JSON.stringify({ v: 1, phase: "commentary", id: "界".repeat(24_000) });
+    expect(captureAssistantProviderReplay([{ type: "text", text: "progress", textSignature: signature }])).toBeUndefined();
+  });
+
   it("keeps only call signatures when the bubble text is not this response's", () => {
     const replay = captureAssistantProviderReplay([
       { type: "thinking", thinking: "t", thinkingSignature: "th" },
@@ -238,6 +243,21 @@ describe("rebuilt runtime request", () => {
     expect(JSON.stringify(input)).not.toContain("enc-1");
     expect(input).toContainEqual(expect.objectContaining({ type: "message", role: "assistant", id: "msg_real_1" }));
     expect(stored[1]!.thinking).toBe("think");
+  });
+
+  it("restores commentary and answer phases without oversized reasoning", async () => {
+    const phase = (id: string, phase: string) => JSON.stringify({ v: 1, id, phase });
+    const replay = captureAssistantProviderReplay([
+      { type: "thinking", thinking: "think", thinkingSignature: "x".repeat(MAX_PROVIDER_REPLAY_BYTES) },
+      { type: "text", text: "Checking.", textSignature: phase("msg_c", "commentary") },
+      { type: "text", text: "answer", textSignature: phase("msg_a", "final_answer") },
+    ]);
+    expect(replay).toBeDefined();
+    expect(Buffer.byteLength(JSON.stringify(replay))).toBeLessThanOrEqual(MAX_PROVIDER_REPLAY_BYTES);
+    const input = await firstRequestInput(historyRow({ content: "Checking.answer", providerReplay: replay }));
+    expect(input).toContainEqual(expect.objectContaining({ id: "msg_c", phase: "commentary", content: [expect.objectContaining({ text: "Checking." })] }));
+    expect(input).toContainEqual(expect.objectContaining({ id: "msg_a", phase: "final_answer", content: [expect.objectContaining({ text: "answer" })] }));
+    expect(input.some((item) => (item as { type?: string }).type === "reasoning")).toBe(false);
   });
 
   it("keeps the previous rebuild for rows without replay data", async () => {

@@ -14,7 +14,7 @@ import {
   type Message,
   type Models,
 } from "@earendil-works/pi-ai";
-import { applyMessageUpdate, deltaStreamPayloadFits, formatSessionMessage, type SessionMessageOrigin } from "@pi-desktop/shared";
+import { applyMessageUpdate, deltaStreamPayloadFits, formatSessionMessage, splitResponsesCommentary, type SessionMessageOrigin } from "@pi-desktop/shared";
 import { restoreAssistantProviderReplay } from "./assistant-provider-replay.js";
 import { estimateContextTokens as estimateTranscriptTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { buildSessionContext } from "./session-context.js";
@@ -6493,7 +6493,7 @@ describe("DesktopAgentRuntime assistant thinking events", () => {
     } finally { await runtime.dispose(); }
   });
 
-  it("keeps the answer clean when a Responses replay exceeds the existing storage limit", async () => {
+  it.each(["", "Answer."])("retains commentary separately from answer %j when Responses replay exceeds the limit", async (answer) => {
     const onEvent = vi.fn();
     const runtime = createRuntime({ onEvent });
     const internal = runtime as unknown as { handleAgentEvent(event: unknown): Promise<void> };
@@ -6501,13 +6501,19 @@ describe("DesktopAgentRuntime assistant thinking events", () => {
       const content = [
         { type: "thinking", thinking: "reasoning", thinkingSignature: "x".repeat(65_536) },
         { type: "text", text: "Checking.", textSignature: '{"v":1,"id":"c","phase":"commentary"}' },
-        { type: "text", text: "Answer." },
+        ...(answer ? [{ type: "text", text: answer }] : [{ type: "toolCall", id: "call-1", name: "Read", arguments: {} }]),
       ];
-      for (const type of ["message_start", "message_end"]) await internal.handleAgentEvent({ type, message: { role: "assistant", content } });
+      for (const type of ["message_start", "message_end"]) await internal.handleAgentEvent({ type, message: assistantMessage({ content, stopReason: answer ? "stop" : "toolUse" }) });
       const { event } = onEvent.mock.calls.at(-1)![0] as AgentEventEnvelope;
       if (event.type !== "message_end") throw new Error("missing settled message");
-      expect(event.message.content).toBe("Answer.");
-      expect(event.message.providerReplay).toBeUndefined();
+      const start = onEvent.mock.calls.map(([entry]) => entry.event).find(e => e.type === "message_start");
+      expect(start?.message).toMatchObject({ id: event.message.id, content: `Checking.${answer}` });
+      expect(event.message.content).toBe(`Checking.${answer}`);
+      expect(splitResponsesCommentary(event.message.content, event.message.providerReplay)).toEqual({
+        commentary: [{ offset: 0, text: "Checking." }], answer,
+      });
+      expect(restoreAssistantProviderReplay(event.message.providerReplay, "reasoning", event.message.content))
+        .toEqual([{ type: "thinking", thinking: "reasoning" }, content[1], ...(answer ? [content[2]] : [])]);
     } finally { await runtime.dispose(); }
   });
 

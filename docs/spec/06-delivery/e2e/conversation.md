@@ -2038,6 +2038,9 @@ this does not claim an installed full-app settings journey.
   9) Stream explicitly marked Responses commentary followed by a final answer;
   check that only the process shows the commentary, then copy the answer before
   and after reopening the signed transcript row. Neither copy includes progress.
+  Repeat with a reasoning signature larger than 64 KiB, both with a final answer
+  and with only commentary before a tool call. Settlement retains the progress
+  under the same message ID, without storing the oversized signature.
 - **Expected**: A turn renders exactly one process disclosure containing every
   pre-answer row, the `Bash`/run rows included; the trailing answer, assistant
   errors and stopped trailing text stay outside it, as do pending actions. The

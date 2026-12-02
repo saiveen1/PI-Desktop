@@ -15,6 +15,7 @@
  * no longer add up to the row's text, the caller keeps its plain rebuild.
  */
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { isResponsesCommentary, responsesTextPhase } from "@pi-desktop/shared";
 import type {
   AssistantProviderReplay,
   AssistantProviderReplayBlock,
@@ -24,9 +25,8 @@ import type {
 
 /**
  * Per-row ceiling for the serialized replay data. Signatures are opaque and
- * redacted or encrypted reasoning can be kilobytes per block; a row above the
- * ceiling is stored without replay data and falls back to the plain rebuild
- * instead of growing the transcript without bound.
+ * redacted or encrypted reasoning can be kilobytes per block. The same cap
+ * applies to the phase-only fallback used for Responses commentary.
  */
 export const MAX_PROVIDER_REPLAY_BYTES = 64 * 1024;
 
@@ -104,9 +104,19 @@ export function captureAssistantProviderReplay(
     blocks,
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
   };
-  return Buffer.byteLength(JSON.stringify(replay), "utf8") > MAX_PROVIDER_REPLAY_BYTES
-    ? undefined
-    : replay;
+  if (fitsReplayBudget(replay)) return replay;
+  // Losing an opaque signature must not erase commentary at message_end.
+  if (!blocks.some(b => b.type === "text" && isResponsesCommentary(b.signature))) return undefined;
+  const phases: AssistantProviderReplay = { version: 1, blocks: blocks.map(block => {
+    if (block.type === "text" && responsesTextPhase(block.signature)) return block;
+    const { signature: _omitted, ...boundary } = block;
+    return boundary;
+  }) };
+  return fitsReplayBudget(phases) ? phases : undefined;
+}
+
+function fitsReplayBudget(replay: AssistantProviderReplay): boolean {
+  return Buffer.byteLength(JSON.stringify(replay), "utf8") <= MAX_PROVIDER_REPLAY_BYTES;
 }
 
 function validBlocks(replay: unknown): AssistantProviderReplayBlock[] | undefined {
