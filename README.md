@@ -84,6 +84,9 @@ This edition strengthens the existing framework rather than replacing it.
   comparison. This is not a general judge of repetitive prose or answer quality.
   For DeepSeek replies, the transcript also hides repeated bare thinking-end
   markers in prose without changing the stored answer or provider replay.
+- **Gemini tool continuation over Chat Completions.** When a relay returns a
+  thought signature, Desktop echoes it on the original parallel function call,
+  not its siblings. It does not invent missing signatures.
 - **Explicit waiting and context control.** Main-session model requests gain a
   configurable transport-idle policy rather than treating every output pause as
   a broken request to replay. Local idle termination leaves retry to the user.

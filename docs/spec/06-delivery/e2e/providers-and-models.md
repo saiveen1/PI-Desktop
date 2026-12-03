@@ -2614,3 +2614,11 @@ Image-model marking explains chat/default-menu exclusion and distinguishes gener
 - **Acceptance:** Offline runtime/contract validation.
 - **Milestone:** Maintenance.
 - **Status:** Candidate validation recorded in `docs/project/pi-152-adoption.md`.
+
+### Gemini function calls via Chat Completions
+
+Stream two parallel calls to the same function; attach a Google thought signature
+only to the first call, in a later delta. Submit both results. The same-binding
+request must echo the signature on the first call only. Replaying the calls on
+another provider or model must omit it. Verify the serialized request offline
+with `completions-tool-signature.test.ts`; no live credential is required.

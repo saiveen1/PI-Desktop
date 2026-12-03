@@ -39,6 +39,11 @@ Official release notes: [Pi 1.5.1](https://github.com/earendil-works/pi/releases
   on OpenAI Responses (#11639). Desktop adds `x-session-affinity` on top and
   never read the underscore form; the affinity test now asserts the new name.
 
+The local Chat Completions patch also preserves Google's per-function thought
+signature in both directions. The upstream Desktop baseline `3ecd8bae1` did
+not carry this conversion; the same-binding parallel-call regression fails
+against the previously installed 1.5.2 patch without it.
+
 ## Adopted 1.5.1 / 1.5.2 features
 
 - **Anthropic message threads.** pi-ai 1.5.1 sends only new messages and lets

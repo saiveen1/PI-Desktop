@@ -118,7 +118,10 @@ Do not move removed `pi-agent-core` APIs there as a shortcut.
 - Cancellation, provider retry, hosted-search validation, tool ordering, and
   extension discovery retain their current behavior.
 - Provider replay drops prior-model thinking instead of converting it to
-  visible text; same-model DeepSeek reasoning remains intact. Malformed
+  visible text; same-model DeepSeek reasoning remains intact. Chat Completions
+  preserves a nonempty `tool_calls[].extra_content.google.thought_signature`
+  on its originating function call for the same provider, API and model. An
+  unsigned parallel call stays unsigned; no placeholder is synthesized. Malformed
   final tool JSON fails validation before Host execution, with raw arguments
   returned to the model for correction.
 - The removed experimental assistant-frame codec is not restored. Desktop

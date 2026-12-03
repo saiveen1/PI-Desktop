@@ -350,10 +350,43 @@ index e64cc029276fdb45c8ebf6d16a7d9573df223798..e805097358d6231db75ae1471884f5d2
          const effort = options.reasoningEffort === "none"
              ? model.thinkingLevelMap?.off === undefined
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index c1b6038c2220633a8caf710288a8f6e6301f7a28..2b6e6d5a48731a37812cd42740156fe8fe0fd2e8 100644
+index c1b6038c2220633a8caf710288a8f6e6301f7a28..678930203798cefb9aadda7b81446b384d572898 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
-@@ -1037,21 +1037,27 @@ export function convertMessages(model, context, compat, options) {
+@@ -17,6 +17,8 @@ import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./github-copi
+ import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
+ import { buildBaseOptions, clampThinkingBudgetToAnswerRoom, resolveSamplingParams, thinkingBudgetForLevel, } from "./simple-options.js";
+ import { transformMessages } from "./transform-messages.js";
++// The same internal slot also carries legacy OpenRouter encrypted reasoning.
++const googleToolSignaturePrefix = "google:thought_signature:";
+ /**
+  * Check if conversation messages contain tool calls or tool results.
+  * This is needed because Anthropic (via proxy) requires the tools param
+@@ -427,6 +429,10 @@ export const stream = (model, context, options) => {
+                     if (choice?.delta?.tool_calls) {
+                         for (const toolCall of choice.delta.tool_calls) {
+                             const { block, state } = ensureToolCallBlock(toolCall);
++                            const signature = toolCall.extra_content?.google?.thought_signature;
++                            if (typeof signature === "string" && signature.length > 0) {
++                                block.thoughtSignature = googleToolSignaturePrefix + signature;
++                            }
+                             if (!block.id && toolCall.id) {
+                                 block.id = toolCall.id;
+                                 toolCallBlocksById.set(toolCall.id, block);
+@@ -1024,9 +1030,12 @@ export function convertMessages(model, context, compat, options) {
+                             },
+                         };
+                     }
++                    const signature = typeof tc.thoughtSignature === "string" && tc.thoughtSignature.startsWith(googleToolSignaturePrefix)
++                        ? tc.thoughtSignature.slice(googleToolSignaturePrefix.length) : undefined;
+                     return {
+                         id: tc.id,
+                         type: "function",
++                        ...(signature && { extra_content: { google: { thought_signature: signature } } }),
+                         function: {
+                             name: tc.name,
+                             arguments: JSON.stringify(tc.arguments),
+@@ -1037,21 +1046,27 @@ export function convertMessages(model, context, compat, options) {
              if (preservedReasoningDetails) {
                  assistantMsg.reasoning_details = preservedReasoningDetails;
              }
@@ -387,7 +420,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..2b6e6d5a48731a37812cd42740156fe8
              }
              params.push(assistantMsg);
          }
-@@ -1119,6 +1125,49 @@ export function convertMessages(model, context, compat, options) {
+@@ -1119,6 +1134,49 @@ export function convertMessages(model, context, compat, options) {
          }
          lastRole = msg.role;
      }
@@ -437,7 +470,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..2b6e6d5a48731a37812cd42740156fe8
      return params;
  }
  function convertTools(tools, compat) {
-@@ -1271,6 +1320,9 @@ function detectCompat(model) {
+@@ -1271,6 +1329,9 @@ function detectCompat(model) {
          requiresToolsWithToolHistory: false,
          requiresThinkingAsText: false,
          requiresReasoningContentOnAssistantMessages: isDeepSeek,
@@ -447,7 +480,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..2b6e6d5a48731a37812cd42740156fe8
          thinkingFormat: isDeepSeek
              ? "deepseek"
              : isZai
-@@ -1326,6 +1378,8 @@ function getCompat(model) {
+@@ -1326,6 +1387,8 @@ function getCompat(model) {
          requiresThinkingAsText: model.compat.requiresThinkingAsText ?? detected.requiresThinkingAsText,
          requiresReasoningContentOnAssistantMessages: model.compat.requiresReasoningContentOnAssistantMessages ??
              detected.requiresReasoningContentOnAssistantMessages,
