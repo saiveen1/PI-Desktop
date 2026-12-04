@@ -17,22 +17,28 @@ export type WorktreeRefContext = { worktree: string; parent: string };
  * the project path (project instructions, MCP tools, an attachment captured
  * from the parent checkout). The session's files live in the worktree, so the
  * original path is outside the allowed roots and the click fails even though
- * the branch has the same file. Relative references, paths already inside the
- * worktree, and paths with no worktree counterpart are returned unchanged so
- * the caller keeps reporting the accurate reason.
+ * the branch has the same file or explicitly linked directory. Relative
+ * references, paths already inside the worktree, and paths with no worktree
+ * counterpart are returned unchanged.
  */
 export async function rebaseWorktreeRef(
   ref: string,
   context: WorktreeRefContext | null,
-  isFile: (path: string) => Promise<boolean> = defaultIsFile,
+  { allowDirectory = false }: { allowDirectory?: boolean } = {},
 ): Promise<string> {
   const path = normalizeChatRefPath(ref);
   if (!context || !isAbsolute(path)) return ref;
-  if (relativeWithin(context.worktree, path) !== null) return ref;
-  const relativePath = relativeWithin(context.parent, path);
+  const absolute = resolve(path);
+  if (relativeWithin(context.worktree, absolute) !== null) return ref;
+  const relativePath = relativeWithin(context.parent, absolute);
   if (!relativePath) return ref;
   const candidate = resolve(context.worktree, ...relativePath.split("/"));
-  return (await isFile(candidate)) ? candidate : ref;
+  try {
+    const target = await stat(candidate);
+    return target.isFile() || (allowDirectory && target.isDirectory()) ? candidate : ref;
+  } catch {
+    return ref;
+  }
 }
 
 /**
@@ -50,12 +56,4 @@ function relativeWithin(root: string, candidate: string): string | null {
     : candidatePath;
   if (!normalizedCandidate.startsWith(`${normalizedRoot}/`)) return null;
   return candidatePath.slice(rootPath.length + 1);
-}
-
-async function defaultIsFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
 }

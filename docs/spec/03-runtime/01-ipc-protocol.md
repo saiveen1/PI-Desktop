@@ -2360,9 +2360,13 @@ Renderer IPC kept for the Plan-safe preview facade and URL fallback:
   beats a shorthand; a shorthand matches only when its complete supplied suffix
   identifies one safe file. It never degrades to a shorter suffix, and an
   ambiguous match returns `match: null`. Relative and indexed candidates must
-  resolve to regular files whose real paths remain inside their answering root; an exact path through an
-  escaping or dangling link cannot fall back to a same-name indexed file. The
-  files-panel ignore set applies. An absolute reference may also name a store
+  resolve to regular files whose real paths remain inside their answering root.
+  With `allowDirectory`, an exact reference may also match a directory inside
+  a managed root; fuzzy and external matches stay file-only. In an isolated
+  session the parent-checkout rebase uses the same directory opt-in.
+  An exact path through an escaping or dangling link cannot fall back to a
+  same-name indexed file. The files-panel ignore set applies. An absolute
+  reference may also name a store
   the app reads without searching it: the whole scratch store
   (`<data_dir>/scratch/`) holds every session's files — a generated image is
   clicked from whatever conversation is open — and the read guards (`fs/read`,

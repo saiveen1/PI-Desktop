@@ -62,6 +62,21 @@ test("a parent-checkout path resolves to the branch copy in the worktree", async
   }
 });
 
+test("a parent-checkout directory rebases only when explicitly allowed", async () => {
+  const { root, parent, worktree } = await fixture();
+  try {
+    const context = { parent, worktree };
+    const directory = join(parent, "docs");
+    const parentOnly = join(parent, "parent-only");
+    await mkdir(parentOnly);
+    assert.equal(await rebaseWorktreeRef(directory, context), directory);
+    assert.equal(await rebaseWorktreeRef(directory + "/", context, { allowDirectory: true }), join(worktree, "docs"));
+    assert.equal(await rebaseWorktreeRef(parentOnly, context, { allowDirectory: true }), parentOnly);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a slash-prefixed Windows parent path still opens the worktree copy", {
   skip: process.platform !== "win32",
 }, async () => {

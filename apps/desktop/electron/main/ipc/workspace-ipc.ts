@@ -1184,6 +1184,7 @@ handleWithEvent(
       } catch {
         rootInfo = undefined;
       }
+      const options = { allowDirectory: input.allowDirectory === true };
       const ref = await rebaseWorktreeRef(
         rawRef,
         rootInfo?.worktree && rootInfo.parent
@@ -1192,6 +1193,7 @@ handleWithEvent(
               parent: rootInfo.parent,
             } satisfies WorktreeRefContext)
           : null,
+        options,
       );
       const workspaceRoot = rootInfo?.root ?? null;
       const roots = {
@@ -1211,9 +1213,7 @@ handleWithEvent(
         return resolveExternalChatRef(ref);
       }
       return {
-        match: await resolveChatFileRef(ref, roots, {
-          allowDirectory: input.allowDirectory === true,
-        }),
+        match: await resolveChatFileRef(ref, roots, options),
       };
     },
   );

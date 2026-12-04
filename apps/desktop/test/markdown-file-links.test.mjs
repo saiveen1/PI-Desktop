@@ -17,6 +17,7 @@ test("production Markdown renders document links and preserves click/menu target
   }] });
   const calls = [];
   const directoryRef = "库存/中文导出_selected";
+  const directoryPath = `D:/project/${directoryRef}`;
   globalThis.window = { piDesktop: {
     platform: "win32",
     async invoke(channel, input) {
@@ -25,10 +26,10 @@ test("production Markdown renders document links and preserves click/menu target
       }
       calls.push([channel, input]);
       assert.equal(channel, "pi-desktop/fs/resolveRef");
-      if (input.ref === directoryRef) {
+      if (input.ref === directoryPath || input.ref === directoryRef) {
         return { ok: true, data: { match: input.allowDirectory ? {
-          root: "workspace", relativePath: directoryRef, absolutePath: `D:/project/${directoryRef}`,
-          matchedBy: "exact-relative", target: "directory",
+          root: "workspace", relativePath: directoryRef, absolutePath: directoryPath,
+          matchedBy: "exact-absolute", target: "directory",
         } : null } };
       }
       return { ok: true, data: { match: {
@@ -103,7 +104,7 @@ test("production Markdown renders document links and preserves click/menu target
 
   const { useChatFileMenuItems } = await ssr.load("/src/hooks/use-chat-file-menu.tsx");
   const directoryMarkup = ssr.render(createElement(Markdown, {
-    source: `[Export directory](D:/project/${directoryRef})`,
+    source: `[Export directory](${directoryPath})`,
   }));
   const directoryHref = directoryMarkup.match(/href="([^"]+)"/)?.[1];
   assert.ok(directoryHref);
@@ -128,9 +129,9 @@ test("production Markdown renders document links and preserves click/menu target
     .find((item) => item.id === "open-with-file-manager").onSelect();
   await flush();
   const directoryRequests = calls.filter(([channel, input]) =>
-    channel === "pi-desktop/fs/resolveRef" && input.ref === directoryRef);
+    channel === "pi-desktop/fs/resolveRef" && input.ref.includes(directoryRef));
   assert.deepEqual(directoryRequests.map(([, input]) => input), Array(3).fill({
-    ref: directoryRef, sessionId: "session-1", allowDirectory: true,
+    ref: directoryPath, sessionId: "session-1", allowDirectory: true,
   }));
   assert.deepEqual(tabs.map((tab) => tab.location), Array(3).fill(directoryRef));
   assert.deepEqual(toasts, []);

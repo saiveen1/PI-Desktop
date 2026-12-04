@@ -313,7 +313,7 @@ function HostToolRow({
                 onContextMenu={
                   localToolsAllowed && previewTarget?.kind === "file"
                     ? (event) =>
-                        openFileMenu(event, { path: previewTarget.path })
+                        openFileMenu(event, { path: previewTarget.path, allowDirectory: true })
                     : undefined
                 }
               >

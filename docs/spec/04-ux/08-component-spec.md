@@ -2318,9 +2318,14 @@ Single message render — either user (plaintext) or assistant (markdown streami
   A file link cited from another conversation retains its known absolute target.
   Inline code inside a link is only its label: click, copy path and reveal use
   the destination, never a second lookup by label in the current project.
-  An explicit Markdown link to a directory inside a managed root browses it
-  in the File Manager on click, through the menu's Open action, or through
-  Open with → File Manager. The menu's file-only actions do not operate on directories.
+  Absolute Markdown destinations stay absolute until the main process resolves
+  them against the owning session; a namesake in another root cannot win.
+  An explicit Markdown directory link under a managed root may use a trailing
+  separator or a local `file:` URL. Click, Open, and Open with → File Manager
+  browse the directory, and both path-copy actions use the same resolution.
+  An explicit directory argument in a tool summary uses the same menu behavior.
+  File-only actions report that they could not complete without treating the
+  directory as missing. If File Manager cannot open, no file view is opened.
   Clicking a chip
    completes the reference through `pi-desktop/fs/resolveRef` — the whole open
    project is searched, its group's folders primary first (ADR 0263) — and opens

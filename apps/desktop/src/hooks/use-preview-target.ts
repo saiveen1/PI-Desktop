@@ -283,34 +283,12 @@ export function useOpenChatFileRef() {
         ) {
           return;
         }
-        if (resolved.target === "directory" && !destination) {
-          // A directory cannot open in the file view: browse it in the file
-          // manager instead (issue #2113). An explicit destination keeps its
-          // own contract below ("file-manager" already browses); the resolver
-          // only reports directories when the reference itself was explicit.
-          if (current.workspace?.remote) {
-            showToast(t("chat.fileManagerOpenFailed"), { variant: "error" });
-            return;
-          }
-          if (await ensureFileManagerView(workspacePath)) {
-            const latest = useAppStore.getState();
-            if (
-              (latest.workspace?.path ?? null) !== workspacePath ||
-              latest.activeSessionId !== sessionId
-            ) {
-              return;
-            }
-            openTab(
-              fileManagerPluginTab(
-                resolved.inProject ? resolved.path : resolved.absolutePath,
-              ),
-            );
-            return;
-          }
-          showToast(t("chat.fileManagerUnavailable"), { variant: "error" });
+        const directory = resolved.target === "directory";
+        if (directory && destination && destination !== "file-manager") {
+          showToast(t("chat.fileActionFailed"), { variant: "error" });
           return;
         }
-        if (destination === "file-manager") {
+        if (directory || destination === "file-manager") {
           if (current.workspace?.remote) {
             showToast(t("chat.fileManagerOpenFailed"), { variant: "error" });
             return;
@@ -448,8 +426,8 @@ export function useRevealChatFileRef() {
  * Copy a reference as an address a user can paste somewhere else.
  *
  * "Full" is the absolute path, the one spelling that resolves from any working
- * directory. "Relative" is the project-relative spelling, and only a file
- * inside the open project has one: a scratch or attachment file says so
+ * directory. "Relative" is the project-relative spelling, and only a target
+ * inside the open project has one: a scratch or attachment target says so
  * instead of handing back an absolute path under a name that promises
  * something else.
  */
@@ -463,9 +441,10 @@ export function useCopyChatFileRef() {
       path: string,
       baseDir: string | undefined,
       kind: "absolute" | "relative",
+      allowDirectory?: boolean,
     ) => {
       void (async () => {
-        const resolved = await resolveRef(path, baseDir);
+        const resolved = await resolveRef(path, baseDir, { allowDirectory });
         if (!resolved) return;
         const value =
           kind === "absolute" ? resolved.absolutePath : resolved.relativePath;

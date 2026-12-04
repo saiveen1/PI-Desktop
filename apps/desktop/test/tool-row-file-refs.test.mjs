@@ -85,10 +85,11 @@ const { useOpenPreviewTarget } = loadModule("../src/hooks/use-preview-target.ts"
   "../stores/app-store": { useAppStore },
   "../lib/api": {
     api: {
-      fsResolveRef: async (ref) => {
+      fsResolveRef: async (ref, _sessionId, options) => {
         calls.resolved.push(ref);
         if (resolveFails) throw new Error("host unavailable");
-        return { match: nextMatch, ...(nextReason ? { reason: nextReason } : {}) };
+        const match = nextMatch?.target === "directory" && !options?.allowDirectory ? null : nextMatch;
+        return { match, ...(nextReason ? { reason: nextReason } : {}) };
       },
       listPlugins: async () => ({ plugins: [pluginSummary] }),
       listPluginViews: async () => listedPluginViews,
@@ -108,8 +109,9 @@ const { useOpenPreviewTarget } = loadModule("../src/hooks/use-preview-target.ts"
     },
   },
   "../lib/chat-links": loadModule("../src/lib/chat-links.ts", {
-    "@pi-desktop/shared": await import("@pi-desktop/shared"),
+    "@pi-desktop/shared": shared,
     "./chat-link-scanner.ts": loadModule("../src/lib/chat-link-scanner.ts", {
+      "@pi-desktop/shared": shared,
       "./render-diagnostics.ts": { beginRenderDiagnostic: () => () => {} },
     }),
     "./render-diagnostics.ts": { beginRenderDiagnostic: () => () => {} },
@@ -203,6 +205,17 @@ test("a project file a tool surface names opens in the bundled file view", async
     },
   ]);
   assert.deepEqual(calls.files, [], "the host file tab is not also opened");
+  assert.deepEqual(calls.toasts, []);
+});
+
+test("an explicit tool directory argument browses the directory, not the file viewer", async () => {
+  reset({ pluginView: true });
+  const path = "C:/project/导出";
+  nextMatch = projectMatch({ relativePath: "导出", absolutePath: path, target: "directory" });
+  await click({ kind: "file", path });
+  assert.deepEqual(calls.resolved, [path]);
+  assert.deepEqual(calls.tabs.map((tab) => tab.location), ["导出"]);
+  assert.deepEqual(calls.files, []);
   assert.deepEqual(calls.toasts, []);
 });
 

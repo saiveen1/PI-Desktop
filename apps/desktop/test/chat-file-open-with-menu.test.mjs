@@ -126,10 +126,10 @@ const previewTarget = loadModule("../src/hooks/use-preview-target.ts", {
         if (revealFails) throw new Error("reveal refused");
         calls.reveals.push([path, sessionId]);
       },
-      fsResolveRef: async (ref) => {
+      fsResolveRef: async (ref, _sessionId, options) => {
         calls.resolved.push(ref);
         if (resolveGate) await resolveGate;
-        return { match: nextMatch };
+        return { match: nextMatch?.target === "directory" && !options?.allowDirectory ? null : nextMatch };
       },
     },
   },
@@ -230,7 +230,7 @@ function projectMatch(overrides = {}) {
  * right-click would have offered. Both run inside a render, so no side effect
  * fires while React is rendering.
  */
-async function openWithDestination(path, destination) {
+async function openWithDestination(path, destination, allowDirectory) {
   let open = null;
   function Harness() {
     open = previewTarget.useOpenChatFileRef();
@@ -238,7 +238,7 @@ async function openWithDestination(path, destination) {
   }
   renderToStaticMarkup(React.createElement(Harness));
   assert.equal(typeof open, "function", "the hook returned a click handler");
-  open(path, undefined, undefined, { destination });
+  open(path, undefined, undefined, { destination, allowDirectory });
   await flush();
 }
 
@@ -424,7 +424,7 @@ test("every transcript surface that names a file opens that item", () => {
   // A tool row's summary and a tool result's file and match lists name files
   // the same way, so they open the same item where the reference is rendered.
   assert.match(toolRow, /previewTarget\?\.kind === "file"/);
-  assert.match(toolRow, /openFileMenu\(event, \{ path: previewTarget\.path \}\)/);
+  assert.match(toolRow, /openFileMenu\(event, \{ path: previewTarget\.path, allowDirectory: true \}\)/);
   assert.match(toolDetails, /openFileMenu\(event, \{ path: rel \}\)/);
   // Markdown owns one surface for its whole tree, because its blocks are
   // memoized and the references are spread across them.
@@ -522,6 +522,24 @@ test("file menu user path opens, saves, copies and reveals the same resolved fil
   assert.deepEqual(calls.reveals, [["C:/project/src/dir/a.ts", "session-1"]]);
   assert.deepEqual(copied, ["complete file\n"]);
   assert.deepEqual(calls.toasts.map(([message]) => message), ["chat.fileSaved:", "chat.copied:"]);
+});
+
+test("an explicit directory link copies paths and rejects file-only actions without reporting a miss", async () => {
+  const path = "C:/project/导出.html";
+  reset(projectMatch({ absolutePath: path, relativePath: "导出.html", target: "directory" }));
+  const items = menuFor({ path, allowDirectory: true });
+  await choose(items, "copy-full-path");
+  await choose(items, "copy-relative-path");
+  assert.deepEqual(copied, [path, "导出.html"]);
+  for (const id of ["save-as", "copy-file-content", "reveal-in-folder", "open-with-built-in-browser", "open-with-default-browser"]) {
+    await choose(items, id);
+  }
+  for (const key of ["saves", "reads", "reveals", "urls", "defaultBrowsers", "tabs", "files"]) {
+    assert.deepEqual(calls[key], [], key);
+  }
+  assert.deepEqual(calls.toasts.map(([message]) => message), [
+    "chat.copied:", "chat.copied:", ...Array(5).fill("chat.fileActionFailed:"),
+  ]);
 });
 
 test("a slash-prefixed drive Markdown link uses the resolved native path for every menu action", async () => {
@@ -649,7 +667,7 @@ test("a directory reference browses the file manager instead of the file view (i
     target: "directory",
     projectRoot: { primary: true },
   });
-  await openWithDestination("examples", undefined);
+  await openWithDestination("examples", undefined, true);
   assert.deepEqual(calls.tabs, [{
     id: "plugin:pi.file-manager/manager",
     kind: "plugin",
@@ -669,7 +687,7 @@ test("a directory reference browses the file manager instead of the file view (i
     target: "directory",
     sessionScratch: true,
   });
-  await openWithDestination("run", undefined);
+  await openWithDestination("run", undefined, true);
   assert.deepEqual(calls.tabs.map((tab) => tab.location), ["C:/data/scratch/session-1/run"]);
   assert.deepEqual(calls.files, []);
 });
@@ -686,10 +704,10 @@ test("a directory reference without a loadable file manager reports and never op
       target: "directory",
       projectRoot: { primary: true },
     });
-    await openWithDestination("examples", undefined);
+    await openWithDestination("examples", undefined, true);
     assert.deepEqual(calls.tabs, []);
     assert.deepEqual(calls.files, []);
-    assert.deepEqual(calls.toasts.map(([message]) => message), ["chat.fileManagerUnavailable:"]);
+    assert.deepEqual(calls.toasts.map(([message]) => message), ["chat.fileManagerOpenFailed:"]);
   } finally {
     state.pluginViews = viewsBefore;
   }

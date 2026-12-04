@@ -123,10 +123,14 @@ test("explicit Markdown destinations keep their href without a file extension (i
     (...args) => calls.push(args)), true);
   assert.deepEqual(calls, [["examples", undefined, undefined, { allowDirectory: true }]]);
 
-  // A trailing separator keeps today's inert rendering: the click path's own
-  // acceptance still rejects it, so normalization stays in parity.
-  const trailingMarkup = renderSanitizedMarkdown(String.raw`[目录](<C:\link-demo\输出目录\>)`);
-  assert.ok(!/<a href=/i.test(trailingMarkup), trailingMarkup);
+  // Even under the renderer's current root, keep the exact address for main
+  // to resolve. The same relative name can exist in another project root.
+  for (const path of ["D:/person/输出目录", "D:/person/输出目录/", String.raw`D:\person\输出目录` + "\\"]) {
+    const destination = encodeURIComponent(path);
+    assertMarkdownLinkClick(renderSanitizedMarkdown(`[目录](${destination})`), path);
+  }
+  const trailingPath = "D:/person/输出目录/";
+  assertMarkdownLinkClick(renderSanitizedMarkdown(`[目录](<${trailingPath}>)`), trailingPath);
 });
 
 test("positioned HTML references preserve source navigation through Markdown sanitization", () => {
@@ -152,6 +156,8 @@ test("file URL links survive sanitization only as references for main-process re
     ["file:///C:/scratch/animation.html", "C:/scratch/animation.html"],
     ["file:///tmp/my%20animation.html", "/tmp/my animation.html"],
     ["file:///C:/scratch/%E9%B9%88%E9%B9%95.html", "C:/scratch/鹈鹕.html"],
+    ["file:///D:/person/%E8%BE%93%E5%87%BA/", "D:/person/输出/"],
+    ["file:///home/user/export", "/home/user/export"],
   ]) {
     const markup = renderSanitizedMarkdown("[Open animation](<" + url + ">)");
     assertMarkdownLinkClick(markup, path);

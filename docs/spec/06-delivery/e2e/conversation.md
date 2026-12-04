@@ -4211,13 +4211,21 @@ fixtures are test entry points, not evidence of a candidate pass.
   same on scratch. 10) On local text choose Open, default application, Save as
   (cancel then confirm), Copy contents and Show in folder. Repeat empty/binary/large
   files and switch sessions during resolution/read; inspect remote menus.
-  11) On an explicit Markdown link to an in-project directory, click it, then
-  use the context menu's Open and Open with → File Manager.
+  11) On an explicit Markdown link to a directory in the project's second root,
+  try click, Open, Open with → File Manager, and both path-copy actions. Add a
+  same-name directory in the primary root, then repeat with a trailing slash
+  and a local `file:` URL. Try Save as on the directory and repeat Open with
+  File Manager unavailable. Repeat from an explicit directory argument in a
+  tool summary. In an isolated session, verify resolution of an absolute
+  parent-checkout directory link that has a worktree counterpart.
 - **Expected**:
   - Markdown file links retain author labels/wrapping/focus/line navigation with
     a document icon and blue semibold label. HTTP links retain browser/copy styling.
-    All three directory-link opening actions browse the same directory in the
-    File Manager without showing a missing-file error.
+    All directory-link opening and path-copy actions resolve the exact named
+    directory, never the primary root's namesake. Resolution for the isolated
+    session returns the branch path. Save as reports a file-action error and does not
+    invoke native save. An unavailable File Manager reports an open failure
+    without opening or claiming to open a file view.
   - Local menus expose Open/Open with/Save as/full and relative path/content copy/
     Show in folder. Default applications extend non-HTML Open with; HTML keeps its
     browser choices. Resolve first; missing references trigger no native action.

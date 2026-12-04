@@ -19,7 +19,7 @@ export function useChatFileAction() {
   const resolveRef = useResolveChatFileRef();
   const showToast = useAppStore((state) => state.showToast);
 
-  return useCallback(async (action: ChatFileAction, path: string, baseDir?: string) => {
+  return useCallback(async (action: ChatFileAction, path: string, baseDir?: string, allowDirectory?: boolean) => {
     const isCurrent = () => {
       const state = useAppStore.getState();
       const session = state.sessions.find((item) => item.id === sessionId);
@@ -30,8 +30,12 @@ export function useChatFileAction() {
     };
     if (!isCurrent()) return;
     try {
-      const resolved = await resolveRef(path, baseDir);
+      const resolved = await resolveRef(path, baseDir, { allowDirectory });
       if (!resolved || !isCurrent()) return;
+      if (resolved.target === "directory") {
+        showToast(t("chat.fileActionFailed"), { variant: "error" });
+        return;
+      }
       switch (action) {
         case "open-default":
           await api.fsOpen(resolved.absolutePath, undefined, sessionId);

@@ -112,8 +112,7 @@ function normalizeMarkdownFilePath(url: string): string {
       if (file.search || file.hash) return url;
       const pathname = decodeURIComponent(file.pathname);
       const path = /^\/[A-Za-z]:\//.test(pathname) ? pathname.slice(1) : pathname;
-      const filePath = parseFileRefPosition(path) ? stripLineRef(path) : path;
-      if (!isAbsoluteFilePath(filePath) || !isLikelyFilePath(filePath)) return url;
+      if (!isAbsoluteFilePath(path) || /[\r\n\0]/.test(path)) return url;
       return encodeURIComponent(path);
     } catch {
       return url;
@@ -123,18 +122,10 @@ function normalizeMarkdownFilePath(url: string): string {
   // renderer and sanitizer; the anchor decodes this back before file lookup.
   const decoded = safeDecodeUri(url);
   if (parseFileRef(decoded) && parseFileRefPosition(decoded)) return encodeURIComponent(decoded);
-  if (!/^[A-Za-z]:[\\/]/.test(decoded)) return url;
-  if (!parseFileRef(decoded)) {
-    // A link destination is an explicit reference (the same rule
-    // markdownLinkFileTarget applies): keep a drive-anchored path even when it
-    // carries no file extension — a directory, a Makefile — or the sanitizer
-    // drops the href as an unknown `c:` scheme and the link dies before the
-    // click handler can resolve it (issue #2113).
-    const path = stripLineRef(decoded);
-    if (!path || /[\n\0]/.test(path) || /[\\/]$/.test(path)) return url;
-    return encodeWindowsPathForHref(decoded);
-  }
-  return encodeWindowsPathForHref(decoded);
+  // An explicit drive path may name a directory, including a trailing slash.
+  return /^[A-Za-z]:[\\/]/.test(decoded) && !/[\r\n\0]/.test(decoded)
+    ? encodeWindowsPathForHref(decoded)
+    : url;
 }
 
 /**
@@ -327,16 +318,18 @@ export function markdownLinkFileTarget(
   root: string | null | undefined,
   baseDir: string | null | undefined,
 ): { path: string; line?: number; column?: number } | null {
-  const decoded = safeDecodeUri(href);
+  const decoded = safeDecodeUri(href).trim();
+  if (/[\r\n\0]/.test(decoded)) return null;
   const target = resolvePreviewTarget(decoded, root, baseDir);
   if (target?.kind === "file") return target;
+  // Main owns the session roots. Relativizing an exact path here can point
+  // at a different directory with the same name in a sibling project root.
+  const path = stripLineRef(decoded);
+  if (isAbsoluteFilePath(path)) {
+    return { path, ...(path === decoded ? {} : parseFileRefPosition(decoded)) };
+  }
   const rel = toWorkspaceRel(decoded, root, baseDir);
-  if (rel) return { path: rel };
-  const trimmed = decoded.trim();
-  const path = stripLineRef(trimmed);
-  if (!path || /[\n\0]/.test(path) || /[\\/]$/.test(path) || !isAbsoluteFilePath(path)) return null;
-  const position = path === trimmed ? null : parseFileRefPosition(trimmed);
-  return { path, ...(position ?? {}) };
+  return rel ? { path: rel } : null;
 }
 
 /** Tool-call args → preview target (Read/Write/Edit paths, fetch URLs). */
