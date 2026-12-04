@@ -2318,6 +2318,9 @@ Single message render — either user (plaintext) or assistant (markdown streami
   A file link cited from another conversation retains its known absolute target.
   Inline code inside a link is only its label: click, copy path and reveal use
   the destination, never a second lookup by label in the current project.
+  An explicit Markdown link to a directory inside a managed root browses it
+  in the File Manager on click, through the menu's Open action, or through
+  Open with → File Manager. The menu's file-only actions do not operate on directories.
   Clicking a chip
    completes the reference through `pi-desktop/fs/resolveRef` — the whole open
    project is searched, its group's folders primary first (ADR 0263) — and opens

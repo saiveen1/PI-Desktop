@@ -649,7 +649,7 @@ function Anchor({
       const target = markdownLinkFileTarget(href, root, baseDir);
       if (!target || !openFileMenu) return;
       openFileMenu(event, {
-        path: target.path, baseDir,
+        path: target.path, baseDir, allowDirectory: true,
         ...(target.line !== undefined ? { line: target.line, column: target.column } : {}),
       });
       return;

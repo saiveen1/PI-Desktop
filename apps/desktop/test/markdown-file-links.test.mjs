@@ -16,11 +16,21 @@ test("production Markdown renders document links and preserves click/menu target
     },
   }] });
   const calls = [];
+  const directoryRef = "库存/中文导出_selected";
   globalThis.window = { piDesktop: {
     platform: "win32",
     async invoke(channel, input) {
+      if (channel === "pi-desktop/plugin/views") {
+        return { ok: true, data: [{ pluginId: "pi.file-manager", viewId: "manager" }] };
+      }
       calls.push([channel, input]);
       assert.equal(channel, "pi-desktop/fs/resolveRef");
+      if (input.ref === directoryRef) {
+        return { ok: true, data: { match: input.allowDirectory ? {
+          root: "workspace", relativePath: directoryRef, absolutePath: `D:/project/${directoryRef}`,
+          matchedBy: "exact-relative", target: "directory",
+        } : null } };
+      }
       return { ok: true, data: { match: {
         root: "scratch", relativePath: "复盘.prg", absolutePath: "D:/scratch/复盘.prg",
         matchedBy: "exact-absolute", sessionScratch: true,
@@ -30,10 +40,14 @@ test("production Markdown renders document links and preserves click/menu target
   t.after(() => { delete globalThis.window; });
   const { useAppStore } = await ssr.load("/src/stores/app-store.ts");
   const opened = [];
+  const tabs = [];
+  const toasts = [];
   const state = {
     sessions: [{ id: "session-1", title: "Local" }], activeSessionId: "session-1",
     workspace: { path: "D:/project" },
     openFileInWorkPanel: (...args) => opened.push(args),
+    openWorkPanelTab: (tab) => tabs.push(tab),
+    showToast: (message) => toasts.push(message),
   };
   useAppStore.setState(state);
   Object.assign(useAppStore.getInitialState(), state);
@@ -73,7 +87,7 @@ test("production Markdown renders document links and preserves click/menu target
   assert.equal(prevented, true);
   assert.deepEqual(opened, [["D:/scratch/复盘.prg", undefined, { line: 12, column: 3 }]]);
   anchor.props.onContextMenu({});
-  assert.deepEqual(menus, [{ path: "D:/scratch/复盘.prg", baseDir: "", line: 12, column: 3 }]);
+  assert.deepEqual(menus, [{ path: "D:/scratch/复盘.prg", baseDir: "", allowDirectory: true, line: 12, column: 3 }]);
   assert.equal(calls.length, 1);
 
   function ExtensionlessProbe() {
@@ -85,7 +99,41 @@ test("production Markdown renders document links and preserves click/menu target
     value: (_event, target) => menus.push(target),
   }, createElement(ExtensionlessProbe)));
   anchor.props.onContextMenu({});
-  assert.deepEqual(menus.at(-1), { path: "D:/scratch/Makefile", baseDir: "", line: 4, column: undefined });
+  assert.deepEqual(menus.at(-1), { path: "D:/scratch/Makefile", baseDir: "", allowDirectory: true, line: 4, column: undefined });
+
+  const { useChatFileMenuItems } = await ssr.load("/src/hooks/use-chat-file-menu.tsx");
+  const directoryMarkup = ssr.render(createElement(Markdown, {
+    source: `[Export directory](D:/project/${directoryRef})`,
+  }));
+  const directoryHref = directoryMarkup.match(/href="([^"]+)"/)?.[1];
+  assert.ok(directoryHref);
+  let items;
+  function DirectoryProbe() {
+    const menuItems = useChatFileMenuItems();
+    return createElement(ProbeMenuContext.Provider, {
+      value: (_event, target) => { items = menuItems(target); },
+    }, createElement(function DirectoryAnchor() {
+      const element = ProbeAnchor({ href: directoryHref, children: "Export directory" });
+      anchor = element.props.children[0];
+      return element;
+    }));
+  }
+  ssr.render(createElement(DirectoryProbe));
+  anchor.props.onClick({ preventDefault() {} });
+  await flush();
+  anchor.props.onContextMenu({});
+  items.find((item) => item.id === "open-file").onSelect();
+  await flush();
+  items.find((item) => item.id === "open-with").submenu
+    .find((item) => item.id === "open-with-file-manager").onSelect();
+  await flush();
+  const directoryRequests = calls.filter(([channel, input]) =>
+    channel === "pi-desktop/fs/resolveRef" && input.ref === directoryRef);
+  assert.deepEqual(directoryRequests.map(([, input]) => input), Array(3).fill({
+    ref: directoryRef, sessionId: "session-1", allowDirectory: true,
+  }));
+  assert.deepEqual(tabs.map((tab) => tab.location), Array(3).fill(directoryRef));
+  assert.deepEqual(toasts, []);
 });
 
 test("file link presentation has theme tokens, wrapping and a keyboard focus affordance", async () => {

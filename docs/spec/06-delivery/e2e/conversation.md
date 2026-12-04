@@ -4211,9 +4211,13 @@ fixtures are test entry points, not evidence of a candidate pass.
   same on scratch. 10) On local text choose Open, default application, Save as
   (cancel then confirm), Copy contents and Show in folder. Repeat empty/binary/large
   files and switch sessions during resolution/read; inspect remote menus.
+  11) On an explicit Markdown link to an in-project directory, click it, then
+  use the context menu's Open and Open with → File Manager.
 - **Expected**:
   - Markdown file links retain author labels/wrapping/focus/line navigation with
     a document icon and blue semibold label. HTTP links retain browser/copy styling.
+    All three directory-link opening actions browse the same directory in the
+    File Manager without showing a missing-file error.
   - Local menus expose Open/Open with/Save as/full and relative path/content copy/
     Show in folder. Default applications extend non-HTML Open with; HTML keeps its
     browser choices. Resolve first; missing references trigger no native action.

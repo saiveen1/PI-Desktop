@@ -23,6 +23,8 @@ export type ChatFileMenuTarget = {
   baseDir?: string;
   line?: number;
   column?: number;
+  /** An explicit link may name a directory; ordinary file references may not. */
+  allowDirectory?: boolean;
 };
 
 export function useChatFileMenuItems() {
@@ -32,7 +34,7 @@ export function useChatFileMenuItems() {
   const copyFileRef = useCopyChatFileRef();
   const fileAction = useChatFileAction();
   return useCallback(
-    ({ path, baseDir, line, column }: ChatFileMenuTarget): ContextMenuItem[] => {
+    ({ path, baseDir, line, column, allowDirectory }: ChatFileMenuTarget): ContextMenuItem[] => {
       const position = parseFileRefPosition(path);
       const html = isHtmlFilePath(path);
       return [
@@ -42,7 +44,7 @@ export function useChatFileMenuItems() {
             label: t("chat.fileMenuOpen"),
             icon: <IconFileText size={14} />,
             onSelect: () => openFileRef(path, baseDir, undefined, {
-              line: line ?? position?.line, column: column ?? position?.column,
+              line: line ?? position?.line, column: column ?? position?.column, allowDirectory,
             }),
           },
           {
@@ -54,7 +56,7 @@ export function useChatFileMenuItems() {
                 id: "open-with-file-manager",
                 label: t("chat.openWithFileManager"),
                 icon: <IconFolderOpen size={14} />,
-                onSelect: () => openFileRef(path, baseDir, undefined, { destination: "file-manager" }),
+                onSelect: () => openFileRef(path, baseDir, undefined, { destination: "file-manager", allowDirectory }),
               },
               ...(html ? [
                 {

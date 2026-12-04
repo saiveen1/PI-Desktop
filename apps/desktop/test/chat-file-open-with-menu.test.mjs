@@ -136,6 +136,7 @@ const previewTarget = loadModule("../src/hooks/use-preview-target.ts", {
   "../lib/chat-links": loadModule("../src/lib/chat-links.ts", {
     "@pi-desktop/shared": sharedPackage,
     "./chat-link-scanner.ts": loadModule("../src/lib/chat-link-scanner.ts", {
+      "@pi-desktop/shared": sharedPackage,
       "./render-diagnostics.ts": { beginRenderDiagnostic: () => () => {} },
     }),
     "./render-diagnostics.ts": { beginRenderDiagnostic: () => () => {} },
