@@ -430,7 +430,9 @@ export function scanChatLinkCandidates<T>(
   ) {
     const start = index;
     const sessionCandidate = text.startsWith(SESSION_LINK_PREFIX, start);
-    if (sessionCandidate || startsHttpUrl(text, start)) {
+    const fileUrl = (text.charCodeAt(start) | 0x20) === 0x66 &&
+      text.slice(start, start + 7).toLowerCase() === "file://";
+    if (sessionCandidate || fileUrl || startsHttpUrl(text, start)) {
       const scanned = scanUrlEnd(text, start, budget, stats);
       if (scanned.exhausted) break;
       if (scanned.overflow) {
@@ -449,7 +451,7 @@ export function scanChatLinkCandidates<T>(
       const sessionSpan = sessionCandidate ? sessionLinkSpans(source)[0] : undefined;
       const raw = sessionCandidate
         ? (sessionSpan?.start === 0 && isCandidateBoundary(text, start) ? source.slice(0, sessionSpan.end) : "")
-        : trimUrlPunctuation(source);
+        : fileUrl && !isCandidateBoundary(text, start) ? "" : trimUrlPunctuation(source);
       const target = raw ? resolve(raw) : null;
       if (target) {
         candidates.push({ start, end: start + raw.length, raw, target });
@@ -581,6 +583,7 @@ export function scanChatLinkCandidates<T>(
 }
 
 const PATH_WORD = String.raw`[\p{L}\p{N}_@+.-]+`;
+const PATH_LEAF = String.raw`[\p{L}\p{N}_@+.-]*[\p{L}\p{N}_@+-]`;
 const PATH_SEGMENT = String.raw`[\p{L}\p{N}_@+. -]+`;
 const PATH_CONTINUATION = String.raw`[\p{L}\p{N}_@+.-]*[\\/]`;
 const FILE_END = String.raw`\.[A-Za-z0-9]{1,8}(?:[+@-][\p{L}\p{N}_@+-]*)?(?::\d+(?::\d+|-\d+)?|#[lL]\d+(?:-[lL]?\d+)?)?(?![A-Za-z0-9_@+-]|\.[A-Za-z0-9]|${PATH_CONTINUATION})`;
@@ -595,8 +598,9 @@ const FILE_SCAN_SOURCE = [
   String.raw`${SPACED_START}[\\/](?:${PATH_SEGMENT}[\\/])*?${FILE_NAME}`,
   String.raw`${SPACED_START}(?:\.[A-Za-z0-9_-]+)*${FILE_END}`,
   String.raw`(?:${PATH_WORD}[\\/])+(?:${PATH_SEGMENT}[\\/])*?${FILE_NAME}`,
-  String.raw`(?:~[\\/])?\/?\.{1,2}[\\/](?:${PATH_WORD}\/)*${PATH_WORD}(?::\d+(?::\d+|-\d+)?|#[lL]\d+(?:-[lL]?\d+)?)?`,
-  String.raw`(?:~[\\/])?\/?(?:${PATH_WORD}\/)+${PATH_WORD}(?::\d+(?::\d+|-\d+)?|#[lL]\d+(?:-[lL]?\d+)?)?`,
+  String.raw`(?:[A-Za-z]:[\\/]|${UNC_PREFIX}|\/)(?:${PATH_WORD}[\\/])*${PATH_LEAF}[\\/]?`,
+  String.raw`(?:~[\\/])?(?:${PATH_WORD}[\\/])+${PATH_LEAF}[\\/]?`,
+  String.raw`(?:[A-Za-z]:|${PATH_WORD})[\\/](?![\p{L}\p{N}_@+.\\/-])`,
   String.raw`[\p{L}\p{N}_@+-][\p{L}\p{N}_@+.-]*${FILE_END}`,
 ].join("|");
 const FILE_SCAN_RE = new RegExp(FILE_SCAN_SOURCE, "uy");

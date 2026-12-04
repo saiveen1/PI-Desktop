@@ -31,7 +31,7 @@ export async function rebaseWorktreeRef(
   const absolute = resolve(path);
   if (relativeWithin(context.worktree, absolute) !== null) return ref;
   const relativePath = relativeWithin(context.parent, absolute);
-  if (!relativePath) return ref;
+  if (relativePath === null || (!relativePath && !allowDirectory)) return ref;
   const candidate = resolve(context.worktree, ...relativePath.split("/"));
   try {
     const target = await stat(candidate);
@@ -54,6 +54,7 @@ function relativeWithin(root: string, candidate: string): string | null {
   const normalizedCandidate = caseInsensitive
     ? candidatePath.toLowerCase()
     : candidatePath;
+  if (normalizedCandidate === normalizedRoot) return "";
   if (!normalizedCandidate.startsWith(`${normalizedRoot}/`)) return null;
   return candidatePath.slice(rootPath.length + 1);
 }

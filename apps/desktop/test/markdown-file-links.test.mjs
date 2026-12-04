@@ -103,25 +103,28 @@ test("production Markdown renders document links and preserves click/menu target
   assert.deepEqual(menus.at(-1), { path: "D:/scratch/Makefile", baseDir: "", allowDirectory: true, line: 4, column: undefined });
 
   const { useChatFileMenuItems } = await ssr.load("/src/hooks/use-chat-file-menu.tsx");
-  const directoryMarkup = ssr.render(createElement(Markdown, {
-    source: `[Export directory](${directoryPath})`,
-  }));
-  const directoryHref = directoryMarkup.match(/href="([^"]+)"/)?.[1];
-  assert.ok(directoryHref);
   let items;
-  function DirectoryProbe() {
+  function DirectoryProbe({ href }) {
     const menuItems = useChatFileMenuItems();
     return createElement(ProbeMenuContext.Provider, {
       value: (_event, target) => { items = menuItems(target); },
     }, createElement(function DirectoryAnchor() {
-      const element = ProbeAnchor({ href: directoryHref, children: "Export directory" });
+      const element = ProbeAnchor({ href, children: "Export directory" });
       anchor = element.props.children[0];
       return element;
     }));
   }
-  ssr.render(createElement(DirectoryProbe));
-  anchor.props.onClick({ preventDefault() {} });
-  await flush();
+  for (const source of [
+    `[Export directory](${directoryPath})`, `目录：${directoryPath}。`,
+    "`" + directoryPath + "`", `Directory: file:///${directoryPath}`,
+  ]) {
+    const rendered = ssr.render(createElement(Markdown, { source }));
+    const href = rendered.match(/href="([^"]+)"/)?.[1];
+    assert.ok(href, source);
+    ssr.render(createElement(DirectoryProbe, { href }));
+    anchor.props.onClick({ preventDefault() {} });
+    await flush();
+  }
   anchor.props.onContextMenu({});
   items.find((item) => item.id === "open-file").onSelect();
   await flush();
@@ -130,10 +133,10 @@ test("production Markdown renders document links and preserves click/menu target
   await flush();
   const directoryRequests = calls.filter(([channel, input]) =>
     channel === "pi-desktop/fs/resolveRef" && input.ref.includes(directoryRef));
-  assert.deepEqual(directoryRequests.map(([, input]) => input), Array(3).fill({
+  assert.deepEqual(directoryRequests.map(([, input]) => input), Array(6).fill({
     ref: directoryPath, sessionId: "session-1", allowDirectory: true,
   }));
-  assert.deepEqual(tabs.map((tab) => tab.location), Array(3).fill(directoryRef));
+  assert.deepEqual(tabs.map((tab) => tab.location), Array(6).fill(directoryRef));
   assert.deepEqual(toasts, []);
 });
 

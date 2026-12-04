@@ -1166,9 +1166,10 @@ handleWithEvent(
    * whole project first — its group's folders, primary first — session scratch
    * second, attachments last.
    */
-  handle(
+  handleWithEvent(
     IPC.invoke.fsResolveRef,
     async (
+      event,
       input: { ref?: string; sessionId?: string; allowDirectory?: boolean } = {},
     ): Promise<FsChatRefResolveResult> => {
       const rawRef = String(input.ref ?? "").trim();
@@ -1206,11 +1207,11 @@ handleWithEvent(
         attachments: join(dataDir, "attachments"),
       };
       if (await isChatRefOutsideRoots(ref, roots)) {
-        // An exact absolute path outside the managed roots opens when it names
-        // an existing regular file (ADR 0339). Directories outside the roots
-        // stay unreachable: the remote transport has no allowDirectory flag
-        // either, so local and remote keep the same file-only contract there.
-        return resolveExternalChatRef(ref);
+        // Only an owning local transcript may classify an external directory
+        // for OS reveal. Reads, remote resolution and plugin scope are unchanged.
+        const allowDirectory = options.allowDirectory && Boolean(input.sessionId) && !remote;
+        if (allowDirectory) assertMainWindowSender(event);
+        return resolveExternalChatRef(ref, { allowDirectory });
       }
       return {
         match: await resolveChatFileRef(ref, roots, options),

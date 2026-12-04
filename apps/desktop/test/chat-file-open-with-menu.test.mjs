@@ -54,6 +54,7 @@ const calls = {
   menus: [],
   saves: [],
   reveals: [],
+  directoryReveals: [],
   reads: [],
 };
 
@@ -126,6 +127,10 @@ const previewTarget = loadModule("../src/hooks/use-preview-target.ts", {
         if (revealFails) throw new Error("reveal refused");
         calls.reveals.push([path, sessionId]);
       },
+      fsRevealDirectory: async (...args) => {
+        if (revealFails) throw new Error("directory reveal refused");
+        calls.directoryReveals.push(args);
+      },
       fsResolveRef: async (ref, _sessionId, options) => {
         calls.resolved.push(ref);
         if (resolveGate) await resolveGate;
@@ -162,6 +167,7 @@ const fileActions = loadModule("../src/hooks/use-chat-file-action.ts", {
   "../lib/api": { api: {
     fsOpen: async (...args) => { if (actionFails) throw new Error("open failed"); calls.defaultBrowsers.push(args); },
     fsReveal: async (...args) => { if (actionFails) throw new Error("reveal failed"); calls.reveals.push(args); },
+    fsRevealDirectory: async (...args) => { calls.directoryReveals.push(args); },
     fsSaveAs: async (...args) => { if (actionFails) throw new Error("save failed"); calls.saves.push(args); return saveResult; },
     fsRead: async (...args) => { if (actionFails) throw new Error("read failed"); calls.reads.push(args); return readResult; },
   } },
@@ -413,7 +419,7 @@ test("every transcript surface that names a file opens that item", () => {
     shared,
     /const \{ fileMenu, openFileMenu, closeFileMenu \} = useChatFileMenu\(\)/,
   );
-  assert.match(shared, /onContextMenu=\{\(event\) => openFileMenu\(event, \{ path \}\)/);
+  assert.match(shared, /onContextMenu=\{\(event\) => openFileMenu\(event, \{ path, allowDirectory \}\)/);
   // An image attachment is the same chip as any other attachment now, so that
   // chip carries the file menu and the shared preview card hangs off it.
   assert.match(
@@ -531,14 +537,16 @@ test("an explicit directory link copies paths and rejects file-only actions with
   await choose(items, "copy-full-path");
   await choose(items, "copy-relative-path");
   assert.deepEqual(copied, [path, "导出.html"]);
-  for (const id of ["save-as", "copy-file-content", "reveal-in-folder", "open-with-built-in-browser", "open-with-default-browser"]) {
+  await choose(items, "reveal-in-folder");
+  assert.deepEqual(calls.directoryReveals, [[path, "session-1"]]);
+  for (const id of ["save-as", "copy-file-content", "open-with-built-in-browser", "open-with-default-browser"]) {
     await choose(items, id);
   }
   for (const key of ["saves", "reads", "reveals", "urls", "defaultBrowsers", "tabs", "files"]) {
     assert.deepEqual(calls[key], [], key);
   }
   assert.deepEqual(calls.toasts.map(([message]) => message), [
-    "chat.copied:", "chat.copied:", ...Array(5).fill("chat.fileActionFailed:"),
+    "chat.copied:", "chat.copied:", ...Array(4).fill("chat.fileActionFailed:"),
   ]);
 });
 
@@ -676,23 +684,27 @@ test("a directory reference browses the file manager instead of the file view (i
   }]);
   assert.deepEqual(calls.files, []);
   assert.deepEqual(calls.toasts, []);
-
-  // A directory outside the project's primary folder travels by its absolute
-  // path, exactly like a file from a sibling folder does.
-  reset({
-    root: "scratch",
-    relativePath: "run",
-    absolutePath: "C:/data/scratch/session-1/run",
-    matchedBy: "exact-relative",
-    target: "directory",
-    sessionScratch: true,
-  });
-  await openWithDestination("run", undefined, true);
-  assert.deepEqual(calls.tabs.map((tab) => tab.location), ["C:/data/scratch/session-1/run"]);
-  assert.deepEqual(calls.files, []);
 });
 
-test("a directory reference without a loadable file manager reports and never opens the file view", async () => {
+test("project roots, scratch, external and isolated directories use the system file manager", async () => {
+  for (const [root, relativePath, absolutePath, worktree] of [
+    ["workspace", ".", "C:/project", false],
+    ["scratch", "run", "C:/data/scratch/session-1/run", false],
+    ["external", "downloads", "D:/downloads", false],
+    ["workspace", "docs", "D:/worktree/docs", true],
+  ]) {
+    reset(projectMatch({ root, relativePath, absolutePath, target: "directory" }));
+    if (worktree) state.sessions = [{ id: "session-1", worktree: { status: "active" } }];
+    await openWithDestination(absolutePath, undefined, true);
+    await choose(menuFor({ path: absolutePath, allowDirectory: true }), "open-with-file-manager");
+    assert.deepEqual(calls.directoryReveals, Array(2).fill([absolutePath, "session-1"]));
+    assert.deepEqual(calls.tabs, []);
+    assert.deepEqual(calls.files, []);
+    assert.deepEqual(calls.toasts, []);
+  }
+});
+
+test("a directory reference falls back to the system and reports a failed reveal", async () => {
   const viewsBefore = state.pluginViews;
   state.pluginViews = [];
   try {
@@ -707,7 +719,11 @@ test("a directory reference without a loadable file manager reports and never op
     await openWithDestination("examples", undefined, true);
     assert.deepEqual(calls.tabs, []);
     assert.deepEqual(calls.files, []);
-    assert.deepEqual(calls.toasts.map(([message]) => message), ["chat.fileManagerOpenFailed:"]);
+    assert.deepEqual(calls.directoryReveals, [["C:/project/examples", "session-1"]]);
+    assert.deepEqual(calls.toasts, []);
+    revealFails = true;
+    await openWithDestination("examples", undefined, true);
+    assert.deepEqual(calls.toasts.map(([message]) => message), ["chat.fileRevealFailed:"]);
   } finally {
     state.pluginViews = viewsBefore;
   }

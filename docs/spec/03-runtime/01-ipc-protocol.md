@@ -2299,8 +2299,11 @@ Renderer IPC kept for the Plan-safe preview facade and URL fallback:
   Old callers retain the ordinary 5 MiB behavior. The renderer exposes this as
   `fsReadGeneratedOriginal(ref, mimeType, sessionId)` for an explicit viewer
   action; it does not invoke the system shell or Save As.
-- `fs/reveal({path})` → reveal in Finder. Same rules as `fs/read`,
-  including the ADR 0339 external-file rule.
+- `fs/reveal({path})` → locate a file in the system file manager. Same rules
+  as `fs/read`, including the ADR 0339 external-file rule. With
+  `{ path, sessionId, directory: true }`, the main window may locate an
+  exact existing local directory instead; main rechecks its real path and type
+  and denies remote sessions. This action grants no file or directory access.
 - `fs/open({path, mimeType?})` → open an existing regular file with the OS
   default application. It uses the same rules as `fs/read` — realpath
   containment, including rejection of symlink escapes, plus the ADR 0339
@@ -2361,9 +2364,12 @@ Renderer IPC kept for the Plan-safe preview facade and URL fallback:
   identifies one safe file. It never degrades to a shorter suffix, and an
   ambiguous match returns `match: null`. Relative and indexed candidates must
   resolve to regular files whose real paths remain inside their answering root.
-  With `allowDirectory`, an exact reference may also match a directory inside
-  a managed root; fuzzy and external matches stay file-only. In an isolated
-  session the parent-checkout rebase uses the same directory opt-in.
+  With `allowDirectory`, an exact reference may also match a managed directory,
+  including the project root itself (`relativePath: "."`). `./` names the owning
+  project's root. In an isolated session the parent-checkout rebase uses the
+  same directory opt-in. For the main window with a local session ID, an exact
+  absolute external directory can return `root: "external", target: "directory"`
+  for system reveal. Fuzzy, remote and file-read operations stay file-only.
   An exact path through an escaping or dangling link cannot fall back to a
   same-name indexed file. The files-panel ignore set applies. An absolute
   reference may also name a store
@@ -2381,8 +2387,8 @@ Renderer IPC kept for the Plan-safe preview facade and URL fallback:
   root never tries a same-name file inside a root; it is answered by the
   `fs/read` external-file rule instead (ADR 0339): an existing regular file
   that passes it returns `root: "external"` with `matchedBy: "exact-absolute"`
-  and its real path, a path with no regular file behind it returns
-  `match: null`; `reason: "outside-allowed-roots"` remains only for a reference
+  and its real path. A path with neither an eligible regular file nor an opted-in
+  directory returns `match: null`; `reason: "outside-allowed-roots"` remains only for a reference
   outside the roots that is not such an exact absolute path. Resolving never
   opens anything (ADR 0262).
 - `fs/list` stays workspace-only; traversal outside is rejected

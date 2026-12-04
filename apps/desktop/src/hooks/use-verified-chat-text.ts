@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { splitChatText } from "../lib/chat-links";
 import { chatFileCandidates, createChatFileVerificationQueue, verifiedChatSegments, verifyChatFiles } from "../lib/verified-chat-files";
+import { useSlotSessionId } from "../plugins/renderer-slots/use-slots";
 import { useAppStore } from "../stores/app-store";
 
 const scheduleVerification = createChatFileVerificationQueue();
@@ -11,7 +12,8 @@ const EMPTY: ReadonlySet<string> = new Set();
 /** Confirmation belongs to this text and workspace path/session, never the next one. */
 export function useVerifiedChatText(text: string, attachments?: readonly MessageAttachment[]) {
   const workspacePath = useAppStore((s) => s.workspace?.path);
-  const sessionId = useAppStore((s) => s.activeSessionId);
+  const paneSessionId = useSlotSessionId();
+  const sessionId = useAppStore((s) => paneSessionId || s.activeSessionId);
   const request = useMemo(() => {
     const segments = splitChatText(text, workspacePath);
     const trusted = new Set(attachments?.map((attachment) => attachment.ref));
@@ -27,7 +29,7 @@ export function useVerifiedChatText(text: string, attachments?: readonly Message
     void verifyChatFiles(
       request.paths,
       (path) => scheduleVerification(
-        async () => (await api.fsResolveRef(path, request.sessionId ?? undefined)).match != null,
+        async () => (await api.fsResolveRef(path, request.sessionId ?? undefined, { allowDirectory: true })).match != null,
         controller.signal,
       ),
       controller.signal,

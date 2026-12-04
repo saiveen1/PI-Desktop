@@ -70,6 +70,8 @@ test("a parent-checkout directory rebases only when explicitly allowed", async (
     const parentOnly = join(parent, "parent-only");
     await mkdir(parentOnly);
     assert.equal(await rebaseWorktreeRef(directory, context), directory);
+    assert.equal(await rebaseWorktreeRef(parent, context), parent);
+    assert.equal(await rebaseWorktreeRef(parent, context, { allowDirectory: true }), worktree);
     assert.equal(await rebaseWorktreeRef(directory + "/", context, { allowDirectory: true }), join(worktree, "docs"));
     assert.equal(await rebaseWorktreeRef(parentOnly, context, { allowDirectory: true }), parentOnly);
   } finally {

@@ -150,7 +150,7 @@ export function parseChatRef(raw: string): ParsedChatRef | null {
     }
     segments.push(segment);
   }
-  if (segments.length === 0) return null;
+  if (segments.length === 0 && !(isAbsolute(value) && parse(value).root === value)) return null;
   return { segments, absolute };
 }
 
@@ -211,7 +211,7 @@ async function isDirectory(target: string): Promise<boolean> {
 /** Root-relative POSIX path, or null when `absolute` is outside `rootPath`. */
 function relativeInside(rootPath: string, absolute: string): string | null {
   const rel = relative(rootPath, absolute);
-  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     return null;
   }
   return toPosix(rel);
@@ -267,12 +267,13 @@ export async function isChatRefOutsideRoots(ref: string, roots: ChatRefRoots): P
 
 /**
  * Complete an absolute reference that `isChatRefOutsideRoots` placed outside
- * every managed root (ADR 0339). It names that exact file or nothing: a path
- * with no regular file behind it reports a miss, and no same-name file is ever
- * looked up anywhere else. A reference that is not an exact absolute path keeps
- * reporting the access limit, since shorthand never searches outside the roots.
+ * every managed root (ADR 0339). An exact directory can be identified for a
+ * system file-manager action; that does not make it readable or listable.
  */
-export async function resolveExternalChatRef(ref: string): Promise<FsChatRefResolveResult> {
+export async function resolveExternalChatRef(
+  ref: string,
+  options: ChatRefResolveOptions = {},
+): Promise<FsChatRefResolveResult> {
   const parsed = parseChatRef(ref);
   const cleaned = cleanRef(ref);
   if (!parsed?.absolute || !isAbsolute(cleaned)) {
@@ -288,6 +289,19 @@ export async function resolveExternalChatRef(ref: string): Promise<FsChatRefReso
         matchedBy: "exact-absolute",
       },
     };
+  }
+  if (options.allowDirectory) {
+    try {
+      const path = await realpath(resolve(cleaned));
+      if (await isDirectory(path)) {
+        return { match: {
+          root: "external", absolutePath: path, relativePath: basename(path),
+          matchedBy: "exact-absolute", target: "directory",
+        } };
+      }
+    } catch {
+      // Missing or inaccessible paths do not match.
+    }
   }
   return { match: null };
 }
@@ -413,8 +427,7 @@ export type ChatRefResolveOptions = {
    * Let an exact reference name a real directory (issue #2113). Explicit
    * Markdown links carry this flag; shorthand and fuzzy completion never do,
    * so a directory named like the file a shorthand asks for keeps answering
-   * nothing. The absolute branch still stays inside the managed roots — an
-   * exact absolute path outside them keeps the ADR 0339 file-only contract.
+   * nothing. External directories are resolved separately for system reveal.
    */
   allowDirectory?: boolean;
 };
@@ -424,9 +437,14 @@ export async function resolveChatFileRef(
   roots: ChatRefRoots,
   options: ChatRefResolveOptions = {},
 ): Promise<FsChatRefMatch | null> {
+  const rootList = orderedRoots(roots);
+  if (options.allowDirectory && /^\.[\\/]?$/.test(ref.trim())) {
+    const project = rootList.find((root) => root.kind === "workspace");
+    const match = project && await resolveChatFileRef(project.path, roots, options);
+    return match ? { ...match, matchedBy: "exact-relative" } : null;
+  }
   const parsed = parseChatRef(ref);
   if (!parsed) return null;
-  const rootList = orderedRoots(roots);
   if (rootList.length === 0 && !(roots.containment ?? []).length) return null;
 
   const cleanedPosixRef = toPosix(cleanRef(ref));
@@ -457,12 +475,15 @@ export async function resolveChatFileRef(
       // collapsed any link, so the root attribution below cannot escape.
       if (!options.allowDirectory || !(await isDirectory(targetPath))) return null;
     }
-    for (const root of canonicalRootList) {
+    const exactRoot = !regular && canonicalRootList.find((root) =>
+      root.realPath && relativeInside(root.realPath, targetPath) === "",
+    );
+    for (const root of exactRoot ? [exactRoot] : canonicalRootList) {
       const relativePath = root.realPath ? relativeInside(root.realPath, targetPath) : null;
-      if (!relativePath) continue;
+      if (relativePath === null || (regular && !relativePath)) continue;
       return {
         root: root.kind,
-        relativePath,
+        relativePath: relativePath || ".",
         absolutePath,
         matchedBy: "exact-absolute",
         ...(regular ? {} : { target: "directory" as const }),

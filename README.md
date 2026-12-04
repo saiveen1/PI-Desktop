@@ -284,7 +284,10 @@ This edition strengthens the existing framework rather than replacing it.
   just the relevant trace entries or fields, not the entire conversation.
 - **Targeted Windows and file-reference fixes.** Resolve bare filenames under an
   explicitly stated Markdown directory and open Git Bash links (`/d/...`) on
-  Windows, including the branch copy in an isolated worktree. Runner-child
+  Windows, including the branch copy in an isolated worktree. Clear directory
+  paths in replies are clickable without Markdown link syntax. Project roots
+  and folders outside the built-in project tree use the system file manager
+  without granting model or plugin access. Runner-child
   Python standard streams default to UTF-8 only when
   no encoding preference is inherited. Git Bash command transport preserves
   literal backslashes and quoted heredoc content across foreground/background

@@ -468,6 +468,7 @@ export function FileRefChip({
   onOpen,
   line,
   column,
+  allowDirectory,
   ...position
 }: {
   name: string;
@@ -478,10 +479,11 @@ export function FileRefChip({
     path: string,
     baseDir?: string,
     mimeType?: string,
-    position?: { line?: number; column?: number },
+    position?: { line?: number; column?: number; allowDirectory?: boolean },
   ) => void;
   line?: number;
   column?: number;
+  allowDirectory?: boolean;
 } & SourcePositionProps) {
   const { t } = useTranslation();
   const Icon = fileChipIcon(name, kind);
@@ -495,8 +497,8 @@ export function FileRefChip({
         {...position}
         title={`${html ? t("chat.previewUrl") : t("chat.openFile")} — ${path}`}
         aria-label={`${name} — ${path}`}
-        onClick={() => onOpen(path, undefined, mimeType, { line, column })}
-        onContextMenu={(event) => openFileMenu(event, { path })}
+        onClick={() => onOpen(path, undefined, mimeType, { line, column, allowDirectory })}
+        onContextMenu={(event) => openFileMenu(event, { path, allowDirectory })}
       >
         <span className="composer-chip-icon" aria-hidden>
           <Icon size={13} />
@@ -649,6 +651,7 @@ export function LinkifiedText({
             path={segment.target.path}
             line={segment.target.line}
             column={segment.target.column}
+            allowDirectory
             onOpen={openFileRef}
             {...position}
           />

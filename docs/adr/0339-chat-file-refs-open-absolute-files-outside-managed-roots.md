@@ -39,6 +39,15 @@ their own bytes, which reach neither the model nor the network.
    and an external `.html` file opens as source in the `file:` tab, never in the
    side browser.
 
+## Follow-up: exact directory references
+
+The local transcript may opt into resolving exact existing directories, including
+managed roots and absolute external directories. Main validates the caller and
+session before identifying an external directory for the existing system reveal
+operation. This does not extend `fs/read`, `fs/list`, plugin reads, remote lookup
+or image previews. Clear directory paths in prose and inline code also become
+references; the extension heuristic still governs ambiguous bare names.
+
 ## Consequences
 
 - A correct absolute link to an ordinary file anywhere on the machine opens,

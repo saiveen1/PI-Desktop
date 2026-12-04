@@ -4216,16 +4216,20 @@ fixtures are test entry points, not evidence of a candidate pass.
   same-name directory in the primary root, then repeat with a trailing slash
   and a local `file:` URL. Try Save as on the directory and repeat Open with
   File Manager unavailable. Repeat from an explicit directory argument in a
-  tool summary. In an isolated session, verify resolution of an absolute
-  parent-checkout directory link that has a worktree counterpart.
+  tool summary. 12) Repeat with the directory as ordinary text and inline code;
+  try the project root (`./`), a worktree root, and an exact absolute directory
+  outside the project. Try Show in folder and repeat with the built-in view
+  unavailable. Include an ordinary word and a slash-separated date as controls.
 - **Expected**:
   - Markdown file links retain author labels/wrapping/focus/line navigation with
     a document icon and blue semibold label. HTTP links retain browser/copy styling.
     All directory-link opening and path-copy actions resolve the exact named
     directory, never the primary root's namesake. Resolution for the isolated
     session returns the branch path. Save as reports a file-action error and does not
-    invoke native save. An unavailable File Manager reports an open failure
-    without opening or claiming to open a file view.
+    invoke native save. Clear paths in prose and inline code work like links;
+    plain words and dates do not link. Roots, worktree and external targets,
+    Show in folder, and unavailable built-in views use the system file manager
+    after a click; no directory is passed to file preview or plugin reads.
   - Local menus expose Open/Open with/Save as/full and relative path/content copy/
     Show in folder. Default applications extend non-HTML Open with; HTML keeps its
     browser choices. Resolve first; missing references trigger no native action.

@@ -771,6 +771,29 @@ test("splitChatText resolves a unicode absolute path under the root", () => {
   );
 });
 
+test("directory paths link from plain replies and inline code without guessing bare words", () => {
+  for (const path of ["库存/导出", "库存/导出/", "exports/", "D:/工作区/库存", String.raw`D:\工作区\库存`, "/tmp/export"]) {
+    const source = `目录：${path}。`;
+    const hits = splitChatText(source, ROOT).filter((segment) => segment.kind === "target");
+    assert.deepEqual(hits.map((hit) => hit.target.path), [path.replace(/\/$/, "")], source);
+    for (const markdown of [source, "`" + path + "`", `[Directory](<${path}>)`]) {
+      assert.match(renderSanitizedMarkdown(markdown), /<a href=/, markdown);
+    }
+  }
+  assert.doesNotMatch(renderSanitizedMarkdown("`报告` and an ordinary sentence."), /<a href=/);
+  assert.doesNotMatch(renderSanitizedMarkdown("See 2026/12/05."), /<a href=/);
+  for (const [source, path] of [
+    ["Directory: file:///D:/project/export/.", "D:/project/export/"],
+    ["See ./", "."], ["Drive: D:/", "D:/"],
+  ]) {
+    const hits = splitChatText(source, ROOT).filter((segment) => segment.kind === "target");
+    assert.deepEqual(hits.map((hit) => hit.target.path), [path]);
+  }
+  for (const source of ["file://other-host/exports/", "file:////other-host/exports/", "file:///tmp/export?x=1"]) {
+    assert.deepEqual(splitChatText(source, ROOT), [{ kind: "text", text: source }]);
+  }
+});
+
 test("splitChatText keeps outside absolute paths whole and home paths plain", () => {
   const outside = splitChatText(
     "see /elsewhere/a.ts and ~/Downloads/x.png here",

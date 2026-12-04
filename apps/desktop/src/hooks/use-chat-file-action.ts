@@ -33,7 +33,11 @@ export function useChatFileAction() {
       const resolved = await resolveRef(path, baseDir, { allowDirectory });
       if (!resolved || !isCurrent()) return;
       if (resolved.target === "directory") {
-        showToast(t("chat.fileActionFailed"), { variant: "error" });
+        if (action === "reveal" && sessionId) {
+          await api.fsRevealDirectory(resolved.absolutePath, sessionId);
+        } else {
+          showToast(t("chat.fileActionFailed"), { variant: "error" });
+        }
         return;
       }
       switch (action) {

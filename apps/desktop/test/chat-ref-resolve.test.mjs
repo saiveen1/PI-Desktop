@@ -338,6 +338,19 @@ test("a directory with a matching name never matches", async () => {
   assert.equal(await resolve("openimage.js", { workspace }), null);
 });
 
+test("an exact managed root directory resolves only with directory opt-in", async () => {
+  const workspace = tempTree("root-directory", ["child.txt"]);
+  const options = { allowDirectory: true };
+  assert.equal(await isChatRefOutsideRoots(workspace, roots({ workspace })), false);
+  assert.equal(await resolve(workspace, { workspace }), null);
+  assert.deepEqual(await resolve(workspace, { workspace }, options), {
+    root: "workspace", absolutePath: workspace, relativePath: ".", matchedBy: "exact-absolute",
+    target: "directory", projectRoot: folder(workspace),
+  });
+  assert.equal((await resolve("./", { workspace }, options))?.absolutePath, workspace);
+  assert.equal(await resolve("../", { workspace }, options), null);
+});
+
 test("an explicit directory reference resolves only with allowDirectory (issue #2113)", async () => {
   const workspace = tempTree("ws-dir", ["examples/child.txt"]);
 

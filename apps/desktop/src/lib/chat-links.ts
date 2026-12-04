@@ -112,7 +112,7 @@ function normalizeMarkdownFilePath(url: string): string {
       if (file.search || file.hash) return url;
       const pathname = decodeURIComponent(file.pathname);
       const path = /^\/[A-Za-z]:\//.test(pathname) ? pathname.slice(1) : pathname;
-      if (!isAbsoluteFilePath(path) || /[\r\n\0]/.test(path)) return url;
+      if (!isAbsoluteFilePath(path) || /^[\\/]{2}/.test(path) || /[\r\n\0]/.test(path)) return url;
       return encodeURIComponent(path);
     } catch {
       return url;
@@ -328,6 +328,7 @@ export function markdownLinkFileTarget(
   if (isAbsoluteFilePath(path)) {
     return { path, ...(path === decoded ? {} : parseFileRefPosition(decoded)) };
   }
+  if (!baseDir && /^\.[\\/]?$/.test(decoded)) return { path: "." };
   const rel = toWorkspaceRel(decoded, root, baseDir);
   return rel ? { path: rel } : null;
 }
@@ -416,6 +417,25 @@ function spacedRefDisposition(
   return PROSE_INTRODUCERS.has(firstWord) ? "retry" : "skip";
 }
 
+/** A path-shaped token can name a folder without a file extension. */
+function resolveProseTarget(raw: string, root?: string | null, baseDir?: string | null): ChatPreviewTarget | null {
+  if (/^file:/i.test(raw)) {
+    const normalized = normalizeMarkdownFilePath(raw);
+    const target = normalized === raw ? null : markdownLinkFileTarget(normalized, root, baseDir);
+    return target ? { kind: "file", ...target } : null;
+  }
+  const target = resolvePreviewTarget(raw, root, baseDir);
+  if (target) return target;
+  const value = raw.trim();
+  if (/^\.[\\/]$/.test(value)) return { kind: "file", path: baseDir || "." };
+  const path = value.replace(/[\\/]+$/, "");
+  if (/^[A-Za-z]:[\\/]$/.test(value)) return { kind: "file", path: value };
+  if (!/[\\/]/.test(raw) || !FILE_TOKEN_RE.test(path) || /^[\d./\\-]+$/.test(path)) return null;
+  if (isAbsoluteFilePath(path)) return { kind: "file", path };
+  const relative = toWorkspaceRel(path, root, baseDir);
+  return relative ? { kind: "file", path: relative } : null;
+}
+
 function splitChatTextWithBudget(
   text: string,
   root?: string | null,
@@ -427,7 +447,7 @@ function splitChatTextWithBudget(
   const { candidates } = scanChatLinkCandidates(
     text,
     budget,
-    (raw) => resolvePreviewTarget(raw, root, baseDir),
+    (raw) => resolveProseTarget(raw, root, baseDir),
     spacedRefDisposition,
   );
   for (const { start, end, raw, target } of candidates) {
@@ -557,7 +577,7 @@ export function linkifyMdastTree(
           const value = child.value.trim();
           const spacedPathLike = /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("/") || value.startsWith("~/");
           target = spacedPathLike || !value.includes(" ")
-            ? resolvePreviewTarget(value, root, baseDir)
+            ? resolveProseTarget(value, root, baseDir)
             : null;
           if (directory && target?.kind === "file" && !/[\\/]/.test(value)) {
             target = { ...target, path: directory + target.path };

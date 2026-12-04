@@ -293,6 +293,22 @@ export function useOpenChatFileRef() {
             showToast(t("chat.fileManagerOpenFailed"), { variant: "error" });
             return;
           }
+          const isolated = current.sessions.some((session) => session.id === sessionId && session.worktree);
+          const revealDirectory = async () => {
+            try {
+              if (!sessionId) throw new Error("Directory reveal requires an owning session");
+              await api.fsRevealDirectory(resolved.absolutePath, sessionId);
+            } catch {
+              const latest = useAppStore.getState();
+              if ((latest.workspace?.path ?? null) === workspacePath && latest.activeSessionId === sessionId) {
+                showToast(t("chat.fileRevealFailed"), { variant: "error" });
+              }
+            }
+          };
+          if (directory && (!resolved.inProject || resolved.relativePath === "." || isolated)) {
+            await revealDirectory();
+            return;
+          }
           const ready = await ensureFileManagerView(workspacePath);
           const latest = useAppStore.getState();
           if (
@@ -302,7 +318,8 @@ export function useOpenChatFileRef() {
             return;
           }
           if (!ready) {
-            showToast(t("chat.fileManagerOpenFailed"), { variant: "error" });
+            if (directory) await revealDirectory();
+            else showToast(t("chat.fileManagerOpenFailed"), { variant: "error" });
             return;
           }
           openTab(

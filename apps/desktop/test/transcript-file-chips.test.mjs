@@ -36,7 +36,7 @@ test("sent user-message file refs render as composer-like chips", () => {
   assert.match(transcript, /composer-chip-name/);
   assert.match(styles, /\.chat-file-chip[\s\S]*?appearance: none/);
   assert.match(transcript, /mimeType=\{attachment\.mimeType\}/);
-  assert.match(transcript, /onOpen\(path, undefined, mimeType, \{ line, column \}\)/);
+  assert.match(transcript, /onOpen\(path, undefined, mimeType, \{ line, column, allowDirectory \}\)/);
 });
 
 test("a file chip is routed by where the reference resolved, never optimistically", () => {
@@ -153,7 +153,8 @@ test("user-message bare paths wait for fs/resolveRef before becoming chips", asy
   assert.match(transcript, /attachments=\{message\.attachments\}/);
   assert.match(verified, /useAppStore\(\(s\) => s\.workspace\?\.path\)/);
   assert.doesNotMatch(verified, /useAppStore\(\(s\) => s\.workspace\)(?!\?)/);
-  assert.match(verified, /api\.fsResolveRef\(/);
+  assert.match(verified, /api\.fsResolveRef\(path, request\.sessionId \?\? undefined, \{ allowDirectory: true \}\)/);
+  assert.match(verified, /paneSessionId \|\| s\.activeSessionId/);
   assert.match(files, /MAX_MESSAGE_CANDIDATES = 32/);
   assert.match(files, /MAX_CONCURRENT_LOOKUPS = 4/);
   assert.match(files, /!segment\.text\.startsWith\("@\"\)/);

@@ -2301,7 +2301,7 @@ Single message render — either user (plaintext) or assistant (markdown streami
   (§20B). Bare path tokens in message text recognize Unicode letters and
   digits. In user-message prose,
   these are candidates only: show a chip after the existing `fs/resolveRef`
-  lookup confirms a real file. Pending, missing, or failed lookups preserve
+  lookup confirms a real file or directory. Pending, missing, or failed lookups preserve
   the exact original text, including `使用llama.cpp`. Explicit `@path` refs
   and structured attachments retain their existing chips without speculative
   lookup. At most 32 unique candidates per message are checked, with four
@@ -2320,12 +2320,15 @@ Single message render — either user (plaintext) or assistant (markdown streami
   the destination, never a second lookup by label in the current project.
   Absolute Markdown destinations stay absolute until the main process resolves
   them against the owning session; a namesake in another root cannot win.
-  An explicit Markdown directory link under a managed root may use a trailing
-  separator or a local `file:` URL. Click, Open, and Open with → File Manager
-  browse the directory, and both path-copy actions use the same resolution.
-  An explicit directory argument in a tool summary uses the same menu behavior.
-  File-only actions report that they could not complete without treating the
-  directory as missing. If File Manager cannot open, no file view is opened.
+  Explicit Markdown links, inline code, and clear paths in ordinary replies
+  can name directories without an extension, including paths with trailing
+  separators and local `file:` URLs. Ambiguous bare words and date-like tokens
+  stay text. Opening and path-copy actions share exact directory resolution.
+  Project subdirectories open in the bundled File Manager. Project roots,
+  worktree or scratch targets and exact absolute external directories are
+  located in the system file manager, also used when the bundled view is
+  unavailable or the user chooses Show in folder. File-only actions do not
+  read or write directories; remote and plugin access are unchanged.
   Clicking a chip
    completes the reference through `pi-desktop/fs/resolveRef` — the whole open
    project is searched, its group's folders primary first (ADR 0263) — and opens
