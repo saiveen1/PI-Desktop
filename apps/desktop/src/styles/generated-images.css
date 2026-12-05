@@ -3,6 +3,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
+  /* The start-aligned message column otherwise shrink-wraps the percentage-sized card to zero. */
+  width: 100%;
   max-width: 100%;
 }
 .generated-image-set {

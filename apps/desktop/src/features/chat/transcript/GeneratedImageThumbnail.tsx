@@ -10,8 +10,9 @@ import "../../../styles/image-thumbnail-state.css";
 
 export type GeneratedImageRef = ToolResultImage;
 
-export function GeneratedImageThumbnail({ image, selected, onSelect, className, source }: {
+export function GeneratedImageThumbnail({ image, selected, onSelect, className, source, lazy = image.allowThumbnail }: {
   image: GeneratedImageRef;
+  lazy?: boolean;
   selected: boolean;
   onSelect: (trigger: HTMLButtonElement) => void;
   className: string;
@@ -20,7 +21,7 @@ export function GeneratedImageThumbnail({ image, selected, onSelect, className, 
   const { t } = useTranslation();
   const [observe, near] = useImageNearViewport<HTMLButtonElement>();
   const [focused, setFocused] = useState(false);
-  const eligible = !image.allowThumbnail || near || focused;
+  const eligible = !lazy || near || focused;
   const overview = image.allowThumbnail && className.split(/\s+/).includes("generated-overview-thumb");
   const preview = useReferencedImagePreviewState(eligible && !image.dataUrl ? image.path : null, image.mimeType, image.allowThumbnail);
   const src = eligible ? image.dataUrl ?? preview.dataUrl : undefined;
@@ -34,7 +35,7 @@ export function GeneratedImageThumbnail({ image, selected, onSelect, className, 
   const tooltip = [label, !reason && source, statusText].filter(Boolean).join("\n");
   return (
     <TooltipButton
-      ref={image.allowThumbnail ? observe : undefined}
+      ref={lazy ? observe : undefined}
       type="button"
       className={className}
       tooltip={tooltip}

@@ -17,6 +17,7 @@ import { useAppStore } from "../../src/stores/app-store";
 import "../../src/styles/tokens.css";
 import "../../src/styles/base.css";
 import "../../src/styles/ui-kit.css";
+import "../../src/styles/messages.css";
 
 const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); };
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -56,7 +57,7 @@ const screenshots = [
   message("shot-b", { content: [blue] }, browserTool),
   message("shot-c", { content: [green] }, browserTool),
 ];
-const reads: Array<{ ref: string; sessionId?: string }> = [];
+const reads: Array<{ ref: string; sessionId?: string; allowThumbnail?: true }> = [];
 const savedOriginals: Array<{ path: string; sessionId?: string }> = [];
 const revealedOriginals: Array<{ path: string; sessionId?: string }> = [];
 const systemOpens: string[] = [];
@@ -74,7 +75,10 @@ api.fsSaveAs = async (path, sessionId) => {
   return { canceled: false };
 };
 api.fsReadImageDataUrl = async (ref, _mimeType, sessionId, allowThumbnail) => {
-  reads.push({ ref, sessionId });
+  reads.push({ ref, sessionId, allowThumbnail });
+  if (ref === "large-read.png" || ref === "large-other.png") {
+    return allowThumbnail ? { kind: "image", dataUrl: reducedUrl, isThumbnail: true } : { kind: "tooLarge" };
+  }
   if (ref.startsWith("deferred-")) {
     if (!deferredResults.has(ref)) deferredResults.set(ref, new Promise<ImageRead>((resolve) => { deferredReads.set(ref, resolve); }));
     return deferredResults.get(ref)!;
@@ -267,6 +271,22 @@ Object.assign(window, { toolImagesProbe: async (stage: string) => {
     check(document.body.textContent?.includes("图片未送入模型"), "Image feedback is not localized");
     await i18n.changeLanguage("en");
   } else if (stage === "read-disclosure") {
+    const largeRead = message("large-read", { details: { path: "large-read.png", images: [{ mimeType: "image/png", displayImageOmitted: true }] } });
+    api.getSession = async (id, options) => {
+      check(options?.messageAround === largeRead.id && options.messageLimit === 1 && options.contentLimit === 256 * 1024, "Large Read recovery exceeded history bounds");
+      return { session: { id, messages: [largeRead] } as NonNullable<Awaited<ReturnType<typeof api.getSession>>["session"]> };
+    };
+    render([largeRead], "large-read-session", "row");
+    await waitForImage(".tool-result-image-thumb img", reducedUrl);
+    check(reads.some(item => item.ref === "large-read.png" && item.sessionId === "large-read-session" && item.allowThumbnail), "Read did not request a scoped thumbnail");
+    flushSync(() => thumb().click());
+    await waitForSelectedImage(reducedUrl);
+    check(dialog()?.textContent?.includes(i18n.t("imagePreviewState.reduced")), "Read viewer did not disclose the reduced preview");
+    check(!dialog()?.querySelector("a[download]"), "Read viewer offered thumbnail bytes as the original");
+    check(!viewerButton("imagePreviewState.openOriginal"), "Read viewer offered the generated-only original endpoint");
+    render([message("large-other", { images: [{ path: "large-other.png", mimeType: "image/png" }] }, "mcp_screenshot")], "other-session");
+    await waitFor(() => thumb()?.getAttribute("aria-label")?.includes(i18n.t("imagePreviewState.tooLarge")) === true, "Generic tool image escaped its size limit");
+    check(reads.some(item => item.ref === "large-other.png" && !item.allowThumbnail), "Generic tool image requested thumbnail capability");
     const settings = useAppStore.getState().settings;
     for (const mode of ["flat", "command-first", "fully-folded"] as const) {
       useAppStore.setState({ settings: { ...settings!, transcriptDisplayMode: mode } });
@@ -527,6 +547,21 @@ Object.assign(window, { toolImagesProbe: async (stage: string) => {
     check(configure, "Generation setup action was removed");
     flushSync(() => configure!.click());
     check(useAppStore.getState().settingsAnchor === "settings.imageModel", "Setup action opened the wrong destination");
+  } else if (stage === "generated-folded") {
+    const path = "cat.png";
+    const output = message("cat", { details: { kind: "generated-images", results: [
+      { index: 0, status: "succeeded", path, mimeType: "image/png" },
+    ] } }, "GenerateImages");
+    render([output, message("inspect-cat", { path, images: [red] })], "cat-session", true);
+    const process = document.querySelector(".turn-process > .tool-activity-header");
+    check(process?.getAttribute("aria-expanded") === "false", "Completed process was not folded");
+    await waitForImage(".generated-image-preview img", redUrl);
+    const card = document.querySelector<HTMLButtonElement>(".generated-image-preview")!;
+    const rect = card.getBoundingClientRect();
+    check(rect.width >= 200 && rect.height >= 150, `Folded output collapsed to ${rect.width} x ${rect.height}`);
+    check(!card.closest(".turn-process") && !thumb(), "Inspection image replaced the delivered card");
+    flushSync(() => card.click()); await waitForSelectedImage(redUrl);
+    render([]);
   } else if (stage === "generated-aggregate") {
     const batch = (id: string, path: string) => message(id, { kind: "generated-images", results: [{ status: "succeeded", path, mimeType: "image/png" }] }, "GenerateImages");
     const first = batch("first-generated", "red.png"), second = batch("second-generated", "blue.png");

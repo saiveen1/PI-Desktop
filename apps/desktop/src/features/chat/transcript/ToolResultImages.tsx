@@ -49,6 +49,7 @@ function ToolImageGallery({ messages, sessionId }: { messages: readonly UiMessag
     let index = 0;
     return sources.flatMap(({ message, result, restoring }) => result.images.map((image) => ({
       ...image,
+      ...(message.toolName === "Read" && image.path && !image.dataUrl ? { allowThumbnail: true as const } : {}),
       index: index++,
       path: restoring && !image.dataUrl ? "" : image.path,
       key: JSON.stringify([message.id, image.index]),
@@ -72,7 +73,7 @@ function ToolImageGallery({ messages, sessionId }: { messages: readonly UiMessag
       {open ? <div className="tool-result-image-thumbnails">
         {images.map((image, index) => <div key={image.key} className="tool-result-image-item"
           data-tool-image-message-id={image.messageId} data-tool-call-id={image.toolCallId}>
-          <GeneratedImageThumbnail image={image}
+          <GeneratedImageThumbnail image={image} lazy={false}
             selected={viewerIndex === index} className="tool-result-image-thumb"
             onSelect={(trigger) => { focusReturnRef.current = trigger; setViewerKey(image.key); }} />
         </div>)}

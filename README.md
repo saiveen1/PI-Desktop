@@ -238,7 +238,9 @@ This edition strengthens the existing framework rather than replacing it.
   and delivery failures do not automatically repeat generation. Tool and generated
   images open over the conversation and close with a click in the surrounding
   space. History restores retained tool-image bytes when they fit a bounded
-  single-message read, even if the source file is outside the project. Generated
+  single-message read, even if the source file is outside the project. Larger Read
+  results can preview a permitted local file as a thumbnail. A single generated
+  image stays visible below the answer when the process is folded; multiple
   batches in one turn share an overview of results and status counts;
   previews load near visibility, and selecting a thumbnail opens the viewer.
   Transparent margins are cropped only in thumbnails; the original canvas remains

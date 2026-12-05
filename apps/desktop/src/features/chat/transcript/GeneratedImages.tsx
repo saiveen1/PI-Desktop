@@ -112,7 +112,7 @@ export function GeneratedBatchGallery({ batches }: { batches: readonly Generated
         {item.errorCode && <code>{item.errorCode}</code>}
       </li>)}</ol>
     </details>}
-    {viewerOpen && selected && <GeneratedImageViewer images={viewerImages} selectedIndex={selectedIndex}
+    {viewerOpen && selected && <GeneratedImageViewer generated images={viewerImages} selectedIndex={selectedIndex}
       onSelect={index => setSelectedKey(images[index].key)} onClose={() => setViewerOpen(false)} focusReturnRef={focusReturnRef} />}
   </section>;
 }

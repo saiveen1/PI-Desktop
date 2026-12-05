@@ -25,8 +25,9 @@ type OriginalState = { owner: OriginalOwner } & (
 const rasterMime = /^image\/(?:png|jpeg|webp)$/;
 const rasterDataUrl = /^data:(image\/(?:png|jpeg|webp));base64,/;
 
-export function GeneratedImageViewer({ images, selectedIndex, onSelect, onClose, focusReturnRef }: {
+export function GeneratedImageViewer({ images, generated = false, selectedIndex, onSelect, onClose, focusReturnRef }: {
   images: ViewerImage[];
+  generated?: boolean;
   selectedIndex: number;
   onSelect: (index: number) => void;
   onClose: () => void;
@@ -56,7 +57,7 @@ export function GeneratedImageViewer({ images, selectedIndex, onSelect, onClose,
   const originalPath = nativeFilesAllowed && reduced ? selected?.path : undefined;
   const previewSize = previewSrc && !failed && natural?.key === selectedKey && natural?.src === previewSrc ? natural : null;
   const mimeType = selected?.mimeType;
-  const canReadOriginal = !!(selected?.allowThumbnail && previewSize && rasterDataUrl.test(previewSrc ?? "") && (!mimeType || rasterMime.test(mimeType)));
+  const canReadOriginal = !!(generated && previewSize && rasterDataUrl.test(previewSrc ?? "") && (!mimeType || rasterMime.test(mimeType)));
   const originalOwner = useMemo(() => originalPath && sessionId && canReadOriginal
     ? { path: originalPath, mimeType, sessionId } : null,
   [originalPath, sessionId, mimeType, canReadOriginal, selectedKey, previewSrc]);
@@ -235,7 +236,7 @@ export function GeneratedImageViewer({ images, selectedIndex, onSelect, onClose,
         </header>
         <div className="generated-image-viewer-body">
           {images.length > 1 ? <nav className="generated-image-viewer-thumbs" aria-label={t("chat.imagePreview.title")}>
-            {images.map((image, index) => <GeneratedImageThumbnail key={imageKey(image)} image={image} selected={index === selectedIndex} onSelect={() => void selectImage(index)} className="generated-image-viewer-thumb" />)}
+            {images.map((image, index) => <GeneratedImageThumbnail key={imageKey(image)} image={image} lazy={generated} selected={index === selectedIndex} onSelect={() => void selectImage(index)} className="generated-image-viewer-thumb" />)}
           </nav> : null}
           <OverlayBackdrop className="generated-image-viewer-viewport" ref={viewportRef} onClick={closeViewer}>
             {src && !failed ? <img

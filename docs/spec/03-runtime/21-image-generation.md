@@ -116,7 +116,8 @@ attachment store after realpath containment. Each edit input set is capped at
 ## Results and recovery
 
 Successful results and per-item failure states remain outside collapsible process
-details. Standalone results remain visible. Multiple generated batches in one
+details. A single generated card retains a visible, clickable area in a folded
+turn even when a later Read inspects that same file. Standalone results remain visible. Multiple generated batches in one
 assistant turn share an overview with status counts derived from result metadata
 before previews load; tool details do not duplicate the gallery. Previews load
 lazily near visibility. Thumbnail selection opens the shared conversation viewer,
@@ -220,8 +221,10 @@ project. Images that still do not fit can use an existing contained file referen
 without one they remain unavailable. Model-input diagnostics and archived bytes
 are unchanged.
 
-Local generated images above the ordinary 5 MiB preview limit can use a PNG
-thumbnail, bounded to a 1024 px longest edge. Source reads and decodes are
+Local generated images and typed, path-backed Read images above the ordinary
+5 MiB preview limit can use a PNG thumbnail, bounded to a 1024 px longest edge.
+Read does not expose the generated-only full-resolution viewer action; other
+non-generated tool references keep their ordinary file-preview limit. Source reads and decodes are
 serialized, limited to the generator's byte budget and 16 million pixels, and
 use the same contained image path rules. The card and viewer share the preview
 cache. Saving a thumbnail-backed image opens the existing contained Save As

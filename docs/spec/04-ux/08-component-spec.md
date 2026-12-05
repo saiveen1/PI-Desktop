@@ -14,7 +14,9 @@ truncated request from current settings. Closing the attempt discards its expand
 ### Generated-image overview
 
 Generated results remain outside folded process details, including standalone
-results. Multiple batches in one turn share an overview whose status counts come
+results. A single successful card has a visible, clickable preview below the
+answer, independent of any inspection thumbnail inside the process. Multiple
+batches in one turn share an overview whose status counts come
 from metadata before previews load. Previews load near visibility; selecting a
 thumbnail opens the shared viewer. Thumbnail presentation may crop only fully
 transparent margins, never the viewer or saved original canvas. Show distinct

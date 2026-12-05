@@ -5739,7 +5739,12 @@ Build two actual runtimes with identical configuration and different scratch dir
   Load a 152 KB-class retained screenshot whose source path is outside the
   project: the bounded page omits its bytes, and a one-message read restores
   them. Switch sessions while that read is pending. Generate a contained PNG
-  larger than 5 MiB, open its thumbnail, then Save As from card and viewer.
+  larger than 5 MiB, inspect it with Read, then fold the completed process.
+  Verify that the single delivered card has nonzero rendered dimensions and
+  opens the viewer. Expand the Read row's containing process: when bounded
+  history cannot restore its inline bytes, the row must show a reduced preview
+  without offering the generated-only original action. Save As from the
+  generated card and viewer.
   Open thumbnails, navigate with left/right, close with Escape, switch sessions
   with identical message IDs, and open process details. Return six consecutive
   successful Read images and confirm none is promoted outside process details.
