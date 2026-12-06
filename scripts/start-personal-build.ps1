@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$CheckOnly)
+param([switch]$CheckOnly, [string]$CargoHome)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -11,10 +11,22 @@ $batch = Join-Path $run 'build.cmd'
 $log = Join-Path $run 'output.log'
 $status = Join-Path $run 'exit.txt'
 $option = if ($CheckOnly) { ' --check' } else { '' }
+$cargoSetup = ''
+if ($PSBoundParameters.ContainsKey('CargoHome')) {
+    $directory = Get-Item -LiteralPath $CargoHome
+    if (!$directory.PSIsContainer -or $directory.PSProvider.Name -ne 'FileSystem' -or
+        $directory.FullName -cnotmatch '^[\x20-\x7e]{1,1023}$') {
+        throw 'CargoHome must be an existing filesystem directory with a printable ASCII path of at most 1023 characters.'
+    }
+    # Read the value as data rather than interpolating it into the batch script.
+    Set-Content -LiteralPath (Join-Path $run 'cargo-home.txt') -Value $directory.FullName -Encoding Ascii
+    $cargoSetup = 'set /p "CARGO_HOME="<"%~dp0cargo-home.txt" || exit /b 1'
+}
 @"
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "ERRORLEVEL="
+$cargoSetup
 call pnpm.cmd dist:personal$option > "%~dp0output.log" 2>&1
 set "buildExit=%errorlevel%"
 > "%~dp0exit.txt" echo %buildExit%

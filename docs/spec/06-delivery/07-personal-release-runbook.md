@@ -181,6 +181,11 @@ Run the launcher in the caller (or in a managed background job), not as a WMI
 child. WMI creates `cmd.exe`, which calls only `pnpm dist:personal` (with
 `--check` for preflight). This avoids the observed `Access is denied` when
 starting PowerShell as a WMI child. The launcher cannot select a release version.
+If Cargo's default home is unavailable, pass `-CargoHome <existing-directory>`
+with a printable ASCII path on a healthy drive. This sets `CARGO_HOME` only for
+that build and its children, without replacing the Rust toolchain. An empty
+cache requires registry access to fetch the locked dependencies.
+
 It prints the WMI PID and a fresh `output.log` path under `PI_SCRATCH_DIR` (or
 Windows temp), waits for that child, and returns pnpm's exit code from that run's
 `exit.txt`. If the child exits without a valid status, treat it as a failed
@@ -191,7 +196,8 @@ not sleep, blindly restart, increase timeouts or kill unrelated processes.
 
 With `PI_SCRATCH_DIR` set, run `powershell.exe -NoProfile -NonInteractive -File
 scripts/start-personal-build.test.ps1` to exercise real WMI creation with a
-scratch-only pnpm fixture, including a nonzero exit and missing status.
+scratch-only pnpm fixture, including a literal Cargo home override, a nonzero
+exit, and missing status.
 
 If `makensis` reports `Can't open output file`, the runner adds an
 `NSIS output-open failure` summary to the error and `build.log`. It gives the

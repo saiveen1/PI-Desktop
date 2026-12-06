@@ -1474,8 +1474,9 @@ Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap,
   are visible without rerunning the builder or publishing the stubs.
   On Windows, exercise the checked-in WMI launcher with a scratch-only pnpm
   fixture: WMI starts `cmd.exe` in the checkout, calls the fixed entry, captures
-  both output streams per run, and propagates a nonzero exit. A missing status
-  must fail without reusing results from an earlier run.
+  both output streams per run, and propagates a nonzero exit. An explicit Cargo
+  home is passed literally to the child, including shell metacharacters. A missing
+  status must fail without reusing results from an earlier run.
   Exercise self-managed updater behavior through the real controller with
   Electron/electron-updater boundary stubs on all supported controller platforms.
 - **Expected:** One NSIS x64 installer target with publishing disabled;
